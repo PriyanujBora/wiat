@@ -1,98 +1,110 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Stack, router } from 'expo-router';
+import { AppText, Card, IconButton } from '@/components/ui';
+import { dayTitle, todayKey } from '@/lib/dates';
+import { useDayEntries, useLedger } from '@/store/ledger';
+import { EmptyDay } from '@/components/today/EmptyDay';
+import { Composer } from '@/components/today/Composer';
+import { DaySummary } from '@/components/today/DaySummary';
+import { EntryRow } from '@/components/today/EntryRow';
+import { WeekStrip } from '@/components/today/WeekStrip';
+import { space } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+const isIOS = Platform.OS === 'ios';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+export default function Today() {
+  const { colors } = useTheme();
+  const selectedDate = useLedger((s) => s.selectedDate);
+  const entries = useDayEntries(selectedDate);
+  const [composerHeight, setComposerHeight] = useState(0);
+  const lastToday = useRef(todayKey());
+
+  // If the app comes back on a new day, move the selection with it, but only
+  // when the user was looking at the previous "today".
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const now = todayKey();
+      if (now === lastToday.current) return;
+      const store = useLedger.getState();
+      if (store.selectedDate === lastToday.current) store.selectDate(now);
+      lastToday.current = now;
+    });
+    return () => subscription.remove();
+  }, []);
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <Stack.Screen
+        options={{
+          title: dayTitle(selectedDate),
+          headerRight: () => (
+            <IconButton
+              icon={{ ios: 'gearshape', android: 'settings' }}
+              accessibilityLabel="Settings"
+              onPress={() => router.push('/settings')}
+              size={36}
+              iconSize={20}
+            />
+          ),
+        }}
+      />
+      <ScrollView
+        style={styles.scroll}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { paddingBottom: composerHeight + space.lg }]}
+      >
+        <WeekStrip />
+        <DaySummary />
+        {entries.length > 0 ? (
+          <View style={styles.ledger}>
+            <AppText
+              variant={isIOS ? 'footnote' : 'title3'}
+              tone={isIOS ? 'secondary' : 'ink'}
+              style={styles.sectionLabel}
+            >
+              {isIOS ? 'MEALS' : 'Meals'}
+            </AppText>
+            <Card padded={false} style={Platform.OS === 'android' ? styles.mealsAndroid : null}>
+              {entries.map((entry, index) => (
+                <EntryRow key={entry.id} entry={entry} first={index === 0} />
+              ))}
+            </Card>
+          </View>
+        ) : (
+          <EmptyDay />
+        )}
+      </ScrollView>
+      <Composer onHeightChange={setComposerHeight} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
   },
-  safeArea: {
+  scroll: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+  content: {
+    paddingTop: space.lg,
+    paddingHorizontal: space.xl,
+    gap: space.xxl,
   },
-  title: {
-    textAlign: 'center',
+  ledger: {
+    gap: space.sm,
   },
-  code: {
-    textTransform: 'uppercase',
+  sectionLabel: {
+    paddingLeft: space.lg,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  // Android only: clips the ripple of the first and last rows to the card's corners.
+  // Android cards have no shadow (hairline border), so nothing else is lost.
+  mealsAndroid: {
+    overflow: 'hidden',
   },
 });

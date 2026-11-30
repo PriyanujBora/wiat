@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# marketing kit (Stageshow copy, third-party app icons); kept local
+marketing/

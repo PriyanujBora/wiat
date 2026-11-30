@@ -1,18 +1,85 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import type { NativeStackNavigationOptions } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { useEffect } from 'react';
+import { Platform, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useTheme } from '@/theme/useTheme';
+import { useLedger } from '@/store/ledger';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+// Hold the native splash until the persisted ledger has been read.
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-SplashScreen.preventAutoHideAsync();
+const isIOS = Platform.OS === 'ios';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+const REVIEW_OPTIONS: NativeStackNavigationOptions = isIOS
+  ? {
+      headerShown: false,
+      presentation: 'formSheet',
+      sheetGrabberVisible: true,
+      sheetAllowedDetents: [0.92],
+      sheetCornerRadius: 28,
+    }
+  : {
+      headerShown: false,
+      presentation: 'modal',
+      animation: 'slide_from_bottom',
+    };
+
+export default function RootLayout() {
+  const { colors, isDark } = useTheme();
+  const hydrated = useLedger((s) => s.hydrated);
+
+  useEffect(() => {
+    if (hydrated) {
+      SplashScreen.hideAsync().catch(() => undefined);
+    }
+  }, [hydrated]);
+
+  if (!hydrated) return null;
+
+  const base = isDark ? DarkTheme : DefaultTheme;
+  const navTheme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      background: colors.background,
+      card: colors.background,
+      text: colors.ink,
+      border: colors.separator,
+      primary: colors.accent,
+    },
+  };
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider value={navTheme}>
+        <StatusBar style="auto" />
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
+          <Stack
+            screenOptions={{
+              headerShadowVisible: false,
+              headerStyle: { backgroundColor: colors.background },
+              headerTintColor: colors.ink,
+              contentStyle: { backgroundColor: colors.background },
+              headerBackButtonDisplayMode: 'minimal',
+            }}
+          >
+            <Stack.Screen
+              name="index"
+              options={{
+                headerLargeTitleEnabled: isIOS,
+                headerLargeTitleShadowVisible: false,
+                headerTransparent: false,
+              }}
+            />
+            <Stack.Screen name="review" options={REVIEW_OPTIONS} />
+            <Stack.Screen name="entry/[id]" options={{ title: '', headerLargeTitleEnabled: false }} />
+            <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          </Stack>
+        </View>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
