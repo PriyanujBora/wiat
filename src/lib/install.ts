@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { create } from 'zustand';
+import { useLedger } from '@/store/ledger';
 
 /**
  * Web only: whether wiat can be added to the Home Screen, and how. Chrome on Android
@@ -15,7 +16,7 @@ type InstallPromptEvent = Event & {
 /** `prompt`: the browser can show its own install dialog. `ios`: the user adds it from the Share menu. */
 export type InstallMethod = 'prompt' | 'ios' | null;
 
-type InstallState = { method: InstallMethod };
+type InstallState = { method: InstallMethod; dismissed: boolean };
 
 const DISMISSED_KEY = 'wiat_install_banner_dismissed';
 
@@ -41,7 +42,18 @@ function initialMethod(): InstallMethod {
   return isIOSDevice() ? 'ios' : null;
 }
 
-export const useInstall = create<InstallState>()(() => ({ method: initialMethod() }));
+export const useInstall = create<InstallState>()(() => ({
+  method: initialMethod(),
+  dismissed: isWeb() && wasBannerDismissed(),
+}));
+
+/** The Home Screen card shows after the first meal, until installed or dismissed. */
+export function useInstallCardVisible(): boolean {
+  const method = useInstall((s) => s.method);
+  const dismissed = useInstall((s) => s.dismissed);
+  const hasLogged = useLedger((s) => s.entries.length > 0);
+  return Boolean(method) && !dismissed && hasLogged;
+}
 
 if (isWeb()) {
   window.addEventListener('beforeinstallprompt', (event) => {
@@ -66,7 +78,7 @@ export async function promptInstall(): Promise<boolean> {
   return outcome === 'accepted';
 }
 
-export function wasBannerDismissed(): boolean {
+function wasBannerDismissed(): boolean {
   try {
     return window.localStorage.getItem(DISMISSED_KEY) === '1';
   } catch {
@@ -75,6 +87,7 @@ export function wasBannerDismissed(): boolean {
 }
 
 export function dismissBanner(): void {
+  useInstall.setState({ dismissed: true });
   try {
     window.localStorage.setItem(DISMISSED_KEY, '1');
   } catch {

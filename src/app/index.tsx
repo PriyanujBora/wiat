@@ -9,6 +9,7 @@ import { Composer } from '@/components/today/Composer';
 import { DaySummary } from '@/components/today/DaySummary';
 import { EntryRow } from '@/components/today/EntryRow';
 import { InstallBanner } from '@/components/today/InstallBanner';
+import { WaitlistCard } from '@/components/today/WaitlistCard';
 import { WeekStrip } from '@/components/today/WeekStrip';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -80,6 +81,7 @@ export default function Today() {
           <EmptyDay />
         )}
         <InstallBanner />
+        <WaitlistCard />
       </ScrollView>
       <Composer onHeightChange={setComposerHeight} />
     </View>

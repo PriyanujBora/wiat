@@ -60,6 +60,8 @@ export type Entry = {
   /** Small JPEG thumbnail as a data URI (about 192px), for photo entries. */
   thumbnail?: string;
   items: FoodItem[];
+  /** When the person flagged this estimate as off (beta feedback). A meal is flagged once. */
+  flaggedAt?: string;
 };
 
 /**

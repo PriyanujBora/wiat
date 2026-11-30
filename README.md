@@ -41,6 +41,8 @@ npm run deploy                           # expo export --platform web && wrangle
 - **Quota:** 10 analyses per device and 60 per hashed IP per day, reset at midnight IST. The IP limit is higher because Indian carriers put many phones behind one IP. Failed analyses don't count. Change the limits in `wrangler.jsonc`.
 - **Origins:** browsers can call the API from the Worker's own origin, from `ALLOWED_ORIGINS`, and from localhost when `ALLOW_LOCALHOST=true` (set only in `.dev.vars`). Requests without an `Origin` header, such as native apps, are allowed; the quota is what limits them.
 - Bodies over 2 MB are refused.
+- `POST /api/feedback` stores an "Estimate off? Flag meal" report: the reason, an optional note and the meal's foods with their numbers (never the photo). Up to 30 a day per device.
+- `POST /api/waitlist` adds `{ "email", "platform" }` to the native-app waitlist. Each email is stored once, and the answer is the same whether it was new or not. Up to 5 a day per device.
 - **Model:** `deepseek-flash` for photos and text, with thinking off. The system prompt never changes, so DeepSeek's context cache serves it after the first request.
 - The Workers free plan allows 10 ms of CPU per request. Waiting on DeepSeek doesn't count toward it. If large photo uploads hit the limit, the paid plan removes it.
 
@@ -49,6 +51,15 @@ npm run deploy                           # expo export --platform web && wrangle
 - `public/index.html` is the page template: the manifest link, Apple Home Screen tags, `viewport-fit=cover`, and a small script that keeps bottom bars above the iOS keyboard. `public/manifest.json` and `public/icons/` make it installable.
 - After the first meal, Today offers "Add wiat to your Home Screen" (Android install dialog, or Share instructions on iPhone).
 - Meals are stored in `localStorage`. wiat asks the browser to keep it (`navigator.storage.persist()`) after the first meal; Home Screen apps on iOS are also exempt from Safari's clean-up of unused sites.
+
+## Beta data
+
+```
+npm run beta:export                # feedback and waitlist from the deployed database, as CSV in exports/
+npm run beta:export -- --local     # the same from the local database
+```
+
+`exports/` is git-ignored because the waitlist holds testers' emails. Apply new migrations to the deployed database with `npm run db:migrate:remote` before deploying a Worker that needs them.
 
 ## Docs
 

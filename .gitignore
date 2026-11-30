@@ -49,3 +49,6 @@ marketing/
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+
+# Beta exports (contain testers' emails)
+exports/

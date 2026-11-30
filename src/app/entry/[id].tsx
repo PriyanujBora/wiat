@@ -4,6 +4,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { AppText, Button, Card, Disclosure, Divider, NutrientGrid } from '@/components/ui';
+import { FlagMeal } from '@/components/entry/FlagMeal';
 import { confirmDelete } from '@/components/today/confirmDelete';
 import { formatTime, fromDayKey } from '@/lib/dates';
 import { warning } from '@/lib/haptics';
@@ -134,6 +135,8 @@ export default function EntryDetail() {
             </Animated.View>
           </Card>
         </View>
+
+        <FlagMeal entry={entry} />
 
         <Button title="Delete meal" variant="destructive" size="medium" block onPress={onDelete} />
       </ScrollView>

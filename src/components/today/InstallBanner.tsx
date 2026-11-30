@@ -1,9 +1,7 @@
-import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { AppText, Button, Card, Icon, IconButton } from '@/components/ui';
-import { dismissBanner, promptInstall, useInstall, wasBannerDismissed } from '@/lib/install';
-import { useLedger } from '@/store/ledger';
+import { dismissBanner, promptInstall, useInstall, useInstallCardVisible } from '@/lib/install';
 import { motion, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -15,15 +13,11 @@ import { useTheme } from '@/theme/useTheme';
 export function InstallBanner() {
   const { colors } = useTheme();
   const method = useInstall((s) => s.method);
-  const hasLogged = useLedger((s) => s.entries.length > 0);
-  const [dismissed, setDismissed] = useState(() => Platform.OS !== 'web' || wasBannerDismissed());
+  const visible = useInstallCardVisible();
 
-  if (dismissed || !hasLogged || !method) return null;
+  if (!visible || !method) return null;
 
-  const close = () => {
-    dismissBanner();
-    setDismissed(true);
-  };
+  const close = dismissBanner;
 
   const install = async () => {
     if (await promptInstall()) close();

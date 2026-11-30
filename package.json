@@ -55,7 +55,8 @@
     "db:migrate:local": "wrangler d1 migrations apply wiat --local",
     "db:migrate:remote": "wrangler d1 migrations apply wiat --remote",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
-    "deploy": "expo export --platform web && wrangler deploy"
+    "deploy": "expo export --platform web && wrangler deploy",
+    "beta:export": "node scripts/beta-export.mjs"
   },
   "private": true
 }

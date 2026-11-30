@@ -70,6 +70,51 @@ export const AnalyzeResponseSchema = z.object({
 
 export type AnalyzeResponse = z.infer<typeof AnalyzeResponseSchema>;
 
+export const FEEDBACK_PATH = '/api/feedback';
+export const WAITLIST_PATH = '/api/waitlist';
+
+export const FEEDBACK_REASONS = ['wrong-portion', 'missing-item', 'calories-high', 'calories-low'] as const;
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
+export const MAX_FEEDBACK_NOTE = 200;
+const MAX_FEEDBACK_ITEMS = 40;
+
+/** A logged food as sent with a flag: what the person saw, without ids. */
+const FlaggedFoodSchema = z.object({
+  name: z.string().max(200),
+  portion: z.string().max(200),
+  grams: z.number().nullable(),
+  servings: z.number(),
+  nutrients: NutrientsSchema,
+});
+
+export const FeedbackRequestSchema = z.object({
+  entryId: z.string().min(1).max(100),
+  reason: z.enum(FEEDBACK_REASONS),
+  note: z.string().trim().max(MAX_FEEDBACK_NOTE).optional(),
+  meal: z.object({
+    title: z.string().max(200),
+    source: z.enum(['text', 'photo']),
+    /** What the person typed, if anything. Never the photo. */
+    text: z.string().max(MAX_TEXT_LENGTH).optional(),
+    items: z.array(FlaggedFoodSchema).max(MAX_FEEDBACK_ITEMS),
+  }),
+});
+
+export type FeedbackRequest = z.infer<typeof FeedbackRequestSchema>;
+
+export const WAITLIST_PLATFORMS = ['android', 'ios', 'other'] as const;
+export type WaitlistPlatform = (typeof WAITLIST_PLATFORMS)[number];
+
+export const WaitlistRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  platform: z.enum(WAITLIST_PLATFORMS),
+});
+
+export type WaitlistRequest = z.infer<typeof WaitlistRequestSchema>;
+
+/** Feedback and waitlist answer with this when they succeed. */
+export const OkResponseSchema = z.object({ ok: z.literal(true) });
+
 export const API_ERROR_KINDS = [
   'bad-request',
   'too-large',

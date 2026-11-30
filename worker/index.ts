@@ -3,7 +3,11 @@ import {
   AnalyzeRequestSchema,
   DEVICE_HEADER,
   DEVICE_ID_PATTERN,
+  FEEDBACK_PATH,
+  FeedbackRequestSchema,
   MAX_BODY_BYTES,
+  WAITLIST_PATH,
+  WaitlistRequestSchema,
   type AnalyzeResponse,
   type ApiErrorBody,
   type ApiErrorKind,
@@ -17,6 +21,11 @@ import { hashIp, refund, reserve, type QuotaSubject } from './quota';
  */
 
 const LOCALHOST_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+/** Generous for a person, tight for a script. Feedback and sign-ups cost nothing but rows. */
+const DAILY_LIMIT_FEEDBACK = 30;
+const DAILY_LIMIT_WAITLIST = 5;
+/** Feedback and sign-ups are tiny; a big body is not one of ours. */
+const MAX_SMALL_BODY_BYTES = 64 * 1024;
 
 const STATUS: Record<ApiErrorKind, number> = {
   'bad-request': 400,
@@ -40,6 +49,9 @@ const MESSAGES: Record<Exclude<ApiErrorKind, 'daily-limit'>, string> = {
   unavailable: "wiat can't analyze meals right now. Try again later.",
   timeout: 'That took too long. Try again.',
 };
+
+const SMALL_LIMIT_MESSAGE = "That's a lot for one day. Try again tomorrow.";
+const TOO_LONG_MESSAGE = "That's too long. Shorten it and try again.";
 
 function dailyLimitMessage(subject: QuotaSubject): string {
   return subject.key.startsWith('d:')
@@ -70,7 +82,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
   };
 }
 
-function json(body: AnalyzeResponse | ApiErrorBody, status: number, origin: string | null): Response {
+function json(body: AnalyzeResponse | ApiErrorBody | { ok: true }, status: number, origin: string | null): Response {
   return Response.json(body, {
     status,
     headers: { 'Cache-Control': 'no-store', ...corsHeaders(origin) },
@@ -87,12 +99,15 @@ function positiveInt(value: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** Reads at most MAX_BODY_BYTES and parses it as JSON. */
-async function readJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false; kind: ApiErrorKind }> {
+/** Reads at most `maxBytes` and parses it as JSON. */
+async function readJson(
+  request: Request,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<{ ok: true; value: unknown } | { ok: false; kind: ApiErrorKind }> {
   const declared = Number(request.headers.get('Content-Length') ?? '0');
-  if (declared > MAX_BODY_BYTES) return { ok: false, kind: 'too-large' };
+  if (declared > maxBytes) return { ok: false, kind: 'too-large' };
   const buffer = await request.arrayBuffer();
-  if (buffer.byteLength > MAX_BODY_BYTES) return { ok: false, kind: 'too-large' };
+  if (buffer.byteLength > maxBytes) return { ok: false, kind: 'too-large' };
   try {
     return { ok: true, value: JSON.parse(new TextDecoder().decode(buffer)) };
   } catch {
@@ -100,16 +115,20 @@ async function readJson(request: Request): Promise<{ ok: true; value: unknown } 
   }
 }
 
+/** The device id of a JSON request, or null when the request isn't one of ours. */
+function deviceOf(request: Request): string | null {
+  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return null;
+  const deviceId = request.headers.get(DEVICE_HEADER) ?? '';
+  return DEVICE_ID_PATTERN.test(deviceId) ? deviceId.toLowerCase() : null;
+}
+
 async function analyzeMeal(request: Request, env: Env, origin: string | null): Promise<Response> {
   if (!env.DEEPSEEK_API_KEY || !env.IP_SALT) {
     console.error('Missing DEEPSEEK_API_KEY or IP_SALT secret');
     return fail('unavailable', origin);
   }
-  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
-    return fail('bad-request', origin);
-  }
-  const deviceId = request.headers.get(DEVICE_HEADER) ?? '';
-  if (!DEVICE_ID_PATTERN.test(deviceId)) return fail('bad-request', origin);
+  const deviceId = deviceOf(request);
+  if (!deviceId) return fail('bad-request', origin);
 
   const body = await readJson(request);
   if (!body.ok) return fail(body.kind, origin);
@@ -118,7 +137,7 @@ async function analyzeMeal(request: Request, env: Env, origin: string | null): P
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   const reservation = await reserve(env.DB, [
-    { key: `d:${deviceId.toLowerCase()}`, limit: positiveInt(env.DAILY_LIMIT_DEVICE, 10) },
+    { key: `d:${deviceId}`, limit: positiveInt(env.DAILY_LIMIT_DEVICE, 10) },
     { key: `i:${await hashIp(ip, env.IP_SALT)}`, limit: positiveInt(env.DAILY_LIMIT_IP, 60) },
   ]);
   if (!reservation.ok) return fail('daily-limit', origin, dailyLimitMessage(reservation.subject));
@@ -141,6 +160,50 @@ async function analyzeMeal(request: Request, env: Env, origin: string | null): P
   }
 }
 
+/** "Estimate off? Flag meal": stores the reason and the meal as the person saw it. */
+async function saveFeedback(request: Request, env: Env, origin: string | null): Promise<Response> {
+  const deviceId = deviceOf(request);
+  if (!deviceId) return fail('bad-request', origin);
+  const body = await readJson(request, MAX_SMALL_BODY_BYTES);
+  if (!body.ok) return fail(body.kind, origin, body.kind === 'too-large' ? TOO_LONG_MESSAGE : undefined);
+  const input = FeedbackRequestSchema.safeParse(body.value);
+  if (!input.success) return fail('bad-request', origin);
+
+  const reservation = await reserve(env.DB, [{ key: `f:${deviceId}`, limit: DAILY_LIMIT_FEEDBACK }]);
+  if (!reservation.ok) return fail('daily-limit', origin, SMALL_LIMIT_MESSAGE);
+
+  const { entryId, reason, note, meal } = input.data;
+  await env.DB.prepare(
+    'INSERT INTO feedback (created_at, device, entry_id, reason, note, meal) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+  )
+    .bind(new Date().toISOString(), deviceId, entryId, reason, note || null, JSON.stringify(meal))
+    .run();
+  return json({ ok: true }, 200, origin);
+}
+
+/**
+ * Native beta waitlist. Signing up twice is not an error, and the answer is the same
+ * either way, so the endpoint never reveals whether an email is already on the list.
+ */
+async function joinWaitlist(request: Request, env: Env, origin: string | null): Promise<Response> {
+  const deviceId = deviceOf(request);
+  if (!deviceId) return fail('bad-request', origin);
+  const body = await readJson(request, MAX_SMALL_BODY_BYTES);
+  if (!body.ok) return fail(body.kind, origin, body.kind === 'too-large' ? TOO_LONG_MESSAGE : undefined);
+  const input = WaitlistRequestSchema.safeParse(body.value);
+  if (!input.success) return fail('bad-request', origin, "That email doesn't look right. Check it and try again.");
+
+  const reservation = await reserve(env.DB, [{ key: `w:${deviceId}`, limit: DAILY_LIMIT_WAITLIST }]);
+  if (!reservation.ok) return fail('daily-limit', origin, SMALL_LIMIT_MESSAGE);
+
+  await env.DB.prepare(
+    'INSERT INTO waitlist (email, platform, device, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (email) DO NOTHING',
+  )
+    .bind(input.data.email, input.data.platform, deviceId, new Date().toISOString())
+    .run();
+  return json({ ok: true }, 200, origin);
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
@@ -151,8 +214,10 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-    if (url.pathname === ANALYZE_PATH && request.method === 'POST') {
-      return analyzeMeal(request, env, origin);
+    if (request.method === 'POST') {
+      if (url.pathname === ANALYZE_PATH) return analyzeMeal(request, env, origin);
+      if (url.pathname === FEEDBACK_PATH) return saveFeedback(request, env, origin);
+      if (url.pathname === WAITLIST_PATH) return joinWaitlist(request, env, origin);
     }
     return fail('not-found', origin);
   },
