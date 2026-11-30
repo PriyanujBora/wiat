@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
-  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -10,15 +9,13 @@ import {
   useWindowDimensions,
   type TextStyle,
 } from 'react-native';
-import { AppText, Button, Icon, ListRow, ListSection, TextField, Touchable } from '@/components/ui';
-import { select, tap, warning } from '@/lib/haptics';
-import { getApiKey, removeApiKey, setApiKey } from '@/lib/secrets';
-import { MODELS, type Goals } from '@/lib/types';
+import { AppText, Icon, ListRow, ListSection, Touchable } from '@/components/ui';
+import { warning } from '@/lib/haptics';
+import type { Goals } from '@/lib/types';
 import { useLedger } from '@/store/ledger';
 import * as tokens from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
-const KEY_PAGE = 'https://platform.deepseek.com/api_keys';
 /** Web only: no browser focus outline on the raw TextInput. */
 const NO_OUTLINE: TextStyle = Platform.OS === 'web' ? { outlineWidth: 0, outlineColor: 'transparent' } : {};
 const GOAL_MIN = 1;
@@ -34,14 +31,6 @@ function confirmDestructive(title: string, message: string, actionLabel: string,
     { text: 'Cancel', style: 'cancel' },
     { text: actionLabel, style: 'destructive', onPress: onConfirm },
   ]);
-}
-
-function notice(title: string) {
-  if (Platform.OS === 'web') {
-    window.alert(title);
-    return;
-  }
-  Alert.alert(title);
 }
 
 type GoalKey = keyof Goals;
@@ -62,64 +51,21 @@ const MORE_GOAL_ROWS: { key: GoalKey; title: string; unit: string }[] = [
 export default function SettingsScreen() {
   const { colors } = useTheme();
   const goals = useLedger((s) => s.goals);
-  const model = useLedger((s) => s.model);
   const setGoals = useLedger((s) => s.setGoals);
-  const setModel = useLedger((s) => s.setModel);
   const clearAll = useLedger((s) => s.clearAll);
 
-  /** undefined until the stored key has been read. */
-  const [storedKey, setStoredKey] = useState<string | null | undefined>(undefined);
-  const [keyDraft, setKeyDraft] = useState('');
   const [moreTargetsOpen, setMoreTargetsOpen] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void getApiKey().then((key) => {
-      if (active) setStoredKey(key);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const saveKey = async () => {
-    const trimmed = keyDraft.trim();
-    if (!trimmed) return;
-    try {
-      await setApiKey(trimmed);
-      setStoredKey(trimmed);
-      setKeyDraft('');
-      tap();
-    } catch {
-      notice("Couldn't save the key.");
-    }
-  };
-
-  const removeKey = () => {
-    confirmDestructive(
-      'Remove API key?',
-      'Meals can’t be analyzed until you add a key again.',
-      'Remove',
-      () => {
-        void removeApiKey().then(() => setStoredKey(null));
-      },
-    );
-  };
 
   const eraseAll = () => {
     confirmDestructive(
       'Erase all meals?',
-      'Every logged meal on this device will be deleted. Your targets and key stay.',
+      'Every logged meal on this device will be deleted. Your targets stay.',
       'Erase',
       () => {
         clearAll();
         warning();
       },
     );
-  };
-
-  const openKeyPage = () => {
-    void Linking.openURL(KEY_PAGE);
   };
 
   return (
@@ -129,64 +75,6 @@ export default function SettingsScreen() {
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
     >
-      <ListSection
-        title="DeepSeek API key"
-        footer="Your key is stored on this device only and sent only to DeepSeek."
-      >
-        {storedKey === undefined
-          ? null
-          : storedKey
-            ? [
-                <ListRow key="key" title="API key" value={`•••• ${storedKey.slice(-4)}`} />,
-                <ListRow key="remove" title="Remove key" destructive onPress={removeKey} />,
-              ]
-            : [
-                <View key="enter" style={styles.keyBlock}>
-                  <TextField
-                    value={keyDraft}
-                    onChangeText={setKeyDraft}
-                    placeholder="sk-…"
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    textContentType="password"
-                    returnKeyType="done"
-                    accessibilityLabel="DeepSeek API key"
-                    onSubmitEditing={() => void saveKey()}
-                  />
-                  <Button
-                    size="medium"
-                    block
-                    title="Save key"
-                    disabled={keyDraft.trim() === ''}
-                    onPress={() => void saveKey()}
-                  />
-                </View>,
-                <ListRow
-                  key="get"
-                  title="Get a key"
-                  value="platform.deepseek.com"
-                  accessory="chevron"
-                  onPress={openKeyPage}
-                />,
-              ]}
-      </ListSection>
-
-      <ListSection title="Model" footer="Photos always use DeepSeek Flash, the model that reads images.">
-        {MODELS.map((m) => (
-          <ListRow
-            key={m.id}
-            title={m.label}
-            detail={m.detail}
-            accessory={m.id === model ? 'check' : 'none'}
-            onPress={() => {
-              setModel(m.id);
-              select();
-            }}
-          />
-        ))}
-      </ListSection>
-
       <ListSection title="Daily targets" footer="Used for the rings and bars on Today.">
         {KEY_GOAL_ROWS.map((row) => (
           <GoalRow
@@ -315,10 +203,6 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: tokens.space.lg,
     paddingBottom: tokens.space.huge,
-  },
-  keyBlock: {
-    gap: tokens.space.md,
-    padding: tokens.space.lg,
   },
   moreRow: {
     flexDirection: 'row',

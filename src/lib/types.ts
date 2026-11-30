@@ -82,23 +82,10 @@ export const KEY_NUTRIENTS = ['calories', 'protein', 'fiber'] as const;
 /** The nutrients behind the "Carbs, fat and more" toggle, in display order. */
 export const MORE_NUTRIENTS = ['carbs', 'fat', 'sugar', 'sodium'] as const;
 
-/** DeepSeek models. Only deepseek-flash reads images, so photos always use it. */
-export type ModelId = 'deepseek-flash' | 'deepseek-v4-pro';
-
-export const MODELS: { id: ModelId; label: string; detail: string }[] = [
-  { id: 'deepseek-flash', label: 'DeepSeek Flash', detail: 'Fast, reads photos' },
-  { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro', detail: 'Stronger on typed meals; photos still use Flash' },
-];
-
-export const DEFAULT_MODEL: ModelId = 'deepseek-flash';
-
-/** The one model that accepts image input. */
-export const VISION_MODEL: ModelId = 'deepseek-flash';
-
 /** What the user hands to the analyzer. At least one of text or image is set. */
 export type MealInput = {
   text?: string;
-  /** Base64 JPEG (no data: prefix), already downscaled to <= 1280px long edge. */
+  /** Base64 JPEG (no data: prefix), already downscaled on the device. */
   imageBase64?: string;
   /** Data URI thumbnail to keep on the entry. */
   thumbnail?: string;
@@ -112,14 +99,7 @@ export type AnalysisResult = {
 };
 
 /** Errors the analyzer surfaces, already phrased for people. */
-export type AnalysisErrorKind =
-  | 'no-key'
-  | 'bad-key'
-  | 'no-balance'
-  | 'rate-limit'
-  | 'offline'
-  | 'no-food'
-  | 'unknown';
+export type AnalysisErrorKind = 'daily-limit' | 'offline' | 'no-food' | 'unknown';
 
 export class AnalysisError extends Error {
   kind: AnalysisErrorKind;

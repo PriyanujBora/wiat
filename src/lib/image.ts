@@ -2,7 +2,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { ImageManipulatorContext, ImageRef } from 'expo-image-manipulator';
 
-const ANALYSIS_EDGE = 1280;
+/**
+ * Longest edge sent for analysis. At JPEG 0.75 a 1024px plate photo is about 150–250 KB,
+ * quick on mobile data and still sharp enough to tell roti from paratha.
+ */
+const ANALYSIS_EDGE = 1024;
+const ANALYSIS_QUALITY = 0.75;
 const THUMBNAIL_EDGE = 192;
 
 export type PickedImage = { uri: string; base64: string; thumbnail: string };
@@ -27,7 +32,7 @@ async function prepare(uri: string): Promise<PickedImage> {
 
   const full = await (await downscale(source, ANALYSIS_EDGE).renderAsync()).saveAsync({
     base64: true,
-    compress: 0.75,
+    compress: ANALYSIS_QUALITY,
     format: SaveFormat.JPEG,
   });
   const thumb = await (await downscale(source, THUMBNAIL_EDGE).renderAsync()).saveAsync({

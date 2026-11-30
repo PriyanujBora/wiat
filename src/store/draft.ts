@@ -1,10 +1,8 @@
 import { create } from 'zustand';
 import { analyzeMeal } from '@/lib/ai';
 import { newId, scaleNutrients } from '@/lib/nutrition';
-import { getApiKey } from '@/lib/secrets';
 import { AnalysisError } from '@/lib/types';
 import type { Entry, EntrySource, FoodItem, MealInput } from '@/lib/types';
-import { useLedger } from '@/store/ledger';
 
 type DraftStatus = 'idle' | 'analyzing' | 'ready' | 'error';
 
@@ -44,8 +42,6 @@ const IDLE_DATA: DraftData = {
   addItemError: null,
 };
 
-const NO_KEY_MESSAGE = 'Add your DeepSeek API key in Settings to analyze meals.';
-
 function isAbortError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
 }
@@ -80,13 +76,7 @@ export const useDraft = create<DraftState>()((set, get) => ({
     set({ ...IDLE_DATA, status: 'analyzing', input, source: input.imageBase64 ? 'photo' : 'text' });
 
     try {
-      const apiKey = await getApiKey();
-      if (!apiKey) throw new AnalysisError('no-key', NO_KEY_MESSAGE);
-      const result = await analyzeMeal(input, {
-        apiKey,
-        model: useLedger.getState().model,
-        signal: controller.signal,
-      });
+      const result = await analyzeMeal(input, { signal: controller.signal });
       if (gen !== generation) return;
       set({ status: 'ready', title: result.title, items: result.items, caveat: result.caveat });
     } catch (error) {
@@ -111,12 +101,7 @@ export const useDraft = create<DraftState>()((set, get) => ({
     set({ addingItem: true, addItemError: null });
 
     try {
-      const apiKey = await getApiKey();
-      if (!apiKey) throw new AnalysisError('no-key', NO_KEY_MESSAGE);
-      const result = await analyzeMeal(
-        { text: trimmed },
-        { apiKey, model: useLedger.getState().model, signal: controller.signal },
-      );
+      const result = await analyzeMeal({ text: trimmed }, { signal: controller.signal });
       if (gen !== generation) return;
       set((s) => ({ items: [...s.items, ...result.items], addingItem: false }));
     } catch (error) {

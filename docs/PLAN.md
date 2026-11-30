@@ -18,13 +18,13 @@ The app is called **wiat**, always lowercase. The app never spells out what the 
 | App | Expo SDK 58, React Native 0.88, TypeScript strict | One codebase for iOS and Android, runs in Expo Go, builds with EAS |
 | Navigation | Expo Router (Stack): `index`, `review` (modal sheet), `entry/[id]`, `settings` | Native stack: iOS large titles and form sheets, Android back |
 | Icons | `expo-symbols` `SymbolView` | SF Symbols on iOS, Material Symbols on Android and web |
-| Analysis | DeepSeek chat completions over `fetch` (OpenAI-compatible), JSON mode (`response_format: json_object`), validated with zod. `deepseek-flash` (default, the only model that reads images); `deepseek-v4-pro` for typed meals | Vision plus a schema-validated JSON list of foods, at very low cost |
+| Analysis | The app posts to `POST /api/analyze-meal` on a Cloudflare Worker (`worker/`). The Worker calls DeepSeek chat completions with `deepseek-flash`, thinking off and JSON mode, validates the reply with zod, and returns the foods in the shared wire format (`src/lib/contract.ts`) | Vision plus a schema-validated list of foods at very low cost, with no key in the client |
 | Images | `expo-image-picker` (camera and library), `expo-image-manipulator` (downscale to 1280px JPEG for the API, plus a 192px thumbnail) | Small payloads, fast uploads |
 | State | `zustand` + `persist` over `@react-native-async-storage/async-storage` | Simple, local-first ledger |
-| Secrets | `expo-secure-store` for the API key (web: `localStorage`) | The key never leaves the device except to DeepSeek |
+| Secrets and quota | `DEEPSEEK_API_KEY` and `IP_SALT` are Worker secrets. A D1 table counts analyses per device id and per hashed IP per day (10 and 60) | Anyone can start logging without a key, and the beta's cost stays capped |
 | Feel | `expo-haptics`, Reanimated 4 layout animations, `react-native-svg` for the ring | Native feedback, purposeful motion |
 
-**API key note.** This is a personal app, so the user pastes their own DeepSeek API key in Settings and the app calls DeepSeek directly. If the app is ever distributed to others, move the call behind a small server (Expo Router API route or a worker) so no key ships in the client.
+**Server note.** The app never holds a DeepSeek key. One Cloudflare Worker serves the exported web app and the API; see the README for running and deploying it.
 
 ## Architecture
 
@@ -45,16 +45,23 @@ src/
     types.ts           domain contract (lead-owned)
     nutrition.ts       scale, sum, round, format helpers
     dates.ts           local day keys, week math, labels
-    ai.ts              analyzeMeal(): DeepSeek call + schema + error mapping
+    ai.ts              analyzeMeal(): calls the wiat API, maps the reply to FoodItems
+    contract.ts        API wire format, shared with worker/ (imports only zod)
+    device.ts          random per-install id for the daily quota
     image.ts           pick/capture, downscale, thumbnail
-    secrets.ts         API key get/set/remove
+    legacyKey.ts       removes a key left by builds before the API
     haptics.ts         platform-safe haptic helpers
   store/
-    ledger.ts          persisted: entries, goals, model, selectedDate
+    ledger.ts          persisted: entries, goals (selectedDate in memory)
     draft.ts           in-memory: the meal being analyzed and reviewed
   theme/
     tokens.ts          palette, type, space, radius (lead-owned)
     useTheme.ts        light/dark palette hook
+worker/                Cloudflare Worker: serves dist/ and /api/*
+  index.ts             routing, CORS, 2 MB body cap, quota, error responses
+  deepseek.ts          system prompt, DeepSeek call, reply validation
+  quota.ts             D1 daily counters per device and hashed IP
+  migrations/          D1 schema
 docs/
   DESIGN.md            binding design spec
   PLAN.md              this file
@@ -82,7 +89,7 @@ npm install
 npx expo start      # scan the QR code with Expo Go (iOS / Android)
 ```
 
-Then paste your DeepSeek API key in Settings.
+Meals are analyzed through the local Worker; see the README for `npm run api:dev`.
 
 ## Change: the key three (calories, protein, fiber)
 

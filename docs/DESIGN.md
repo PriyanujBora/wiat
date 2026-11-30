@@ -107,7 +107,7 @@ Top to bottom:
     - Low-confidence items show "Estimate" in `caption` `inkSecondary` next to the portion. No warning icons.
   - A sticky footer holds the total line "Total  640 kcal · 42 g protein · 9 g fiber" and the full-width primary button "Add to Today" (or "Add to Mon 24 Nov"), height 52, radius 14. Pressing it adds the entry, gives success haptics, dismisses the sheet, and the new row animates into Today.
   - An "Add item" text button lets you type one more food. It runs a text-only analysis and appends the result to the list.
-- **Error:** the specific human message (see `AnalysisError` kinds) and a "Try again" secondary button. For `no-key`, the button is "Add API key" and opens Settings. For `no-food`: "I couldn't find food in this photo." with Retake.
+- **Error:** the specific human message (see `AnalysisError` kinds) and a "Try again" secondary button. For `daily-limit` ("That's all 10 meal analyses for today. More unlock at midnight."), the button is "Done" and closes the sheet. For `no-food`: "I couldn't find food in this photo." with Retake.
 
 ### Entry (`src/app/entry/[id].tsx`)
 
@@ -120,7 +120,14 @@ Top to bottom:
 
 Grouped-list style on both platforms: inset rounded sections on iOS, flat sections with headers on Android.
 
-- **DeepSeek API key:** a secure field. It shows "Saved" with the last four characters once stored, and has a Remove button. The footnote reads: "Your key is stored on this device only and sent only to DeepSeek."
-- **Model:** DeepSeek Flash (fast, reads photos) or DeepSeek V4 Pro (typed meals only; photos still use Flash), as a checkmark list.
 - **Daily targets:** Calories, Protein and Fiber as numeric fields with units. Below them, a "More targets" row with a chevron reveals Carbs and Fat fields (closed at first). Fiber defaults to 30 g.
 - **Data:** "Erase all meals", destructive, behind a confirmation.
+
+### Web (installable, phone browsers first)
+
+Most beta testers open wiat from a WhatsApp or Instagram link, so the web build has to feel like the app.
+
+- **Home Screen card** (`src/components/today/InstallBanner.tsx`): appears on Today, below the meals, once at least one meal is logged. It has a persimmon icon, "Add wiat to your Home Screen" in `subhead` semibold, and one `footnote` line. On Android Chrome it shows a secondary "Add to Home Screen" button that opens the browser's own install dialog. On iPhone it says "Tap Share, then Add to Home Screen." A small ✕ dismisses it for good. It never shows when wiat is already installed or the browser can't install it.
+- **Keyboard:** the composer and Review's "Add to" bar sit directly above the on-screen keyboard. Android Chrome resizes the page (`interactive-widget=resizes-content`); on iOS, `public/index.html` sizes the app to the visible area.
+- **Icon:** the calorie ring (persimmon arc on a pale track, ground `#F5F4F0`), in `public/icons/`.
+- **Storage:** meals live in the browser. If storage fills up, the oldest photo thumbnails are dropped first; meals and numbers are never dropped.

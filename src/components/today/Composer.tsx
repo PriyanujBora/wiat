@@ -36,6 +36,8 @@ type ComposerProps = {
 
 const MAX_INPUT_HEIGHT = 110; // four lines of body text plus padding
 const SEND_SIZE = 32;
+/** Web: the visible area shrinking by more than this means an on-screen keyboard, not the address bar. */
+const WEB_KEYBOARD_MIN = 120;
 
 /** How far the keyboard covers the screen bottom, from a keyboard frame event. */
 function overlapOf(event: KeyboardEvent): number {
@@ -60,6 +62,15 @@ export function Composer({ onHeightChange }: ComposerProps) {
   const hasText = trimmed.length > 0;
 
   useEffect(() => {
+    // Web: the page itself is sized to the area above the keyboard (public/index.html),
+    // so the bar needs no lift. Only the home-indicator padding goes while the keyboard is up.
+    if (Platform.OS === 'web') {
+      const viewport = typeof window === 'undefined' ? undefined : window.visualViewport;
+      if (!viewport) return;
+      const onResize = () => setKeyboardOpen(window.innerHeight - viewport.height > WEB_KEYBOARD_MIN);
+      viewport.addEventListener('resize', onResize);
+      return () => viewport.removeEventListener('resize', onResize);
+    }
     // Edge-to-edge on both platforms: the window does not resize, so the bar is
     // lifted by the keyboard height on each platform.
     const subscriptions =

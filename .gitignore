@@ -44,3 +44,8 @@ example
 
 # marketing kit (Stageshow copy, third-party app icons); kept local
 marketing/
+
+# Cloudflare Worker
+.wrangler/
+.dev.vars*
+!.dev.vars.example

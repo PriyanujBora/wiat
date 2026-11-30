@@ -19,6 +19,7 @@
   ],
   "exclude": [
     "marketing",
-    "node_modules"
+    "node_modules",
+    "worker"
   ]
 }

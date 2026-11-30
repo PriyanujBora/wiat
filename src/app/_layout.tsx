@@ -7,6 +7,8 @@ import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useTheme } from '@/theme/useTheme';
 import { useLedger } from '@/store/ledger';
+// Web: starts listening for the browser's install prompt, which fires once, early.
+import '@/lib/install';
 
 // Hold the native splash until the persisted ledger has been read.
 SplashScreen.preventAutoHideAsync().catch(() => undefined);

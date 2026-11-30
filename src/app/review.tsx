@@ -211,8 +211,8 @@ export default function ReviewScreen() {
     const error = draft.error;
     const kind = error?.kind ?? 'unknown';
     let action: { title: string; onPress: () => void };
-    if (kind === 'no-key') {
-      action = { title: 'Add API key', onPress: () => router.replace('/settings') };
+    if (kind === 'daily-limit') {
+      action = { title: 'Done', onPress: () => router.back() };
     } else if (kind === 'no-food' && isPhoto) {
       action = { title: 'Try another photo', onPress: () => router.back() };
     } else {
