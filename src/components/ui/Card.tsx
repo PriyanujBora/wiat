@@ -1,19 +1,15 @@
-import { Platform, StyleSheet, View, type ViewProps } from 'react-native';
+import { StyleSheet, View, type ViewProps } from 'react-native';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+import { lift } from './lift';
 
 export type CardProps = ViewProps & {
-  /** Inner padding of space.lg. Turn off for edge-to-edge content. */
+  /** Inner padding of space.xl. Turn off for edge-to-edge content. */
   padded?: boolean;
 };
 
 export function Card({ padded = true, style, children, ...rest }: CardProps) {
   const { colors, isDark } = useTheme();
-  const isAndroid = Platform.OS === 'android';
-  // Light mode: one soft shadow on iOS and web; hairline border on Android.
-  // Dark mode: depth comes from the lighter surface, so neither.
-  const shadow = !isDark && !isAndroid;
-  const hairline = !isDark && isAndroid;
 
   return (
     <View
@@ -21,16 +17,8 @@ export function Card({ padded = true, style, children, ...rest }: CardProps) {
       style={[
         styles.card,
         { backgroundColor: colors.surface },
+        lift(colors, isDark),
         padded ? styles.padded : null,
-        shadow
-          ? {
-              shadowColor: colors.ink,
-              shadowOpacity: 0.04,
-              shadowRadius: 12,
-              shadowOffset: { width: 0, height: 2 },
-            }
-          : null,
-        hairline ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.separator } : null,
         style,
       ]}
     >
@@ -46,6 +34,6 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   padded: {
-    padding: space.lg,
+    padding: space.xl,
   },
 });

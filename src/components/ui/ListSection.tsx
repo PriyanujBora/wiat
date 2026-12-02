@@ -1,10 +1,11 @@
 import { Children, isValidElement, type ReactNode } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { AppText } from './AppText';
 import { Divider } from './Divider';
 import type { IconName } from './Icon';
+import { lift } from './lift';
 
 export type ListSectionProps = {
   title?: string;
@@ -13,7 +14,6 @@ export type ListSectionProps = {
 };
 
 const ICON_SIZE = 20;
-const isAndroid = Platform.OS === 'android';
 
 /** Separators start where the row text starts: after the icon when a row has one. */
 function dividerInset(child: { props: unknown }): number {
@@ -22,47 +22,32 @@ function dividerInset(child: { props: unknown }): number {
 }
 
 /**
- * Grouped list. iOS: uppercase title, rounded inset card. Android: sentence-case
- * title, full-bleed surface. Rows are ListRow; dividers are inserted between them.
+ * Grouped list: an inset card (radius 24) on every platform, with a sentence-case label
+ * above. Rows are ListRow; dividers are inserted between them.
  */
 export function ListSection({ title, footer, children }: ListSectionProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const rows = Children.toArray(children).filter(isValidElement);
   const items: ReactNode[] = [];
   rows.forEach((row, index) => {
     if (index > 0) {
-      // iOS: the separator follows the text start of the row above it.
+      // The separator follows the text start of the row above it.
       items.push(<Divider key={`divider-${index}`} inset={dividerInset(rows[index - 1])} />);
     }
     items.push(row);
   });
 
-  const edge = isAndroid ? space.lg : space.xl + space.lg;
-
   return (
     <View style={styles.section}>
       {title ? (
-        <AppText
-          variant="footnote"
-          tone="secondary"
-          weight={isAndroid ? 'semibold' : undefined}
-          style={[styles.title, { marginHorizontal: edge }]}
-        >
-          {isAndroid ? title : title.toUpperCase()}
+        <AppText variant="label" tone="secondary" style={styles.title}>
+          {title}
         </AppText>
       ) : null}
-      <View
-        style={[
-          styles.group,
-          { backgroundColor: colors.surface },
-          isAndroid ? null : styles.grouped,
-        ]}
-      >
-        {items}
-      </View>
+      <View style={[styles.group, { backgroundColor: colors.surface }, lift(colors, isDark)]}>{items}</View>
       {footer ? (
-        <AppText variant="footnote" tone="secondary" style={[styles.footer, { marginHorizontal: edge }]}>
+        <AppText variant="footnote" tone="secondary" style={styles.footer}>
           {footer}
         </AppText>
       ) : null}
@@ -73,19 +58,17 @@ export function ListSection({ title, footer, children }: ListSectionProps) {
 const styles = StyleSheet.create({
   section: {
     marginBottom: space.xxl,
+    marginHorizontal: space.xl,
   },
   title: {
     marginBottom: space.sm,
   },
   group: {
-    overflow: 'hidden',
-  },
-  grouped: {
-    marginHorizontal: space.xl,
-    borderRadius: radius.control + space.xs,
+    borderRadius: radius.card,
     borderCurve: 'continuous',
   },
   footer: {
     marginTop: space.sm,
+    marginHorizontal: space.xs,
   },
 });

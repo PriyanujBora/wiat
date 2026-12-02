@@ -1,5 +1,4 @@
 import {
-  Platform,
   Pressable,
   type GestureResponderEvent,
   type PressableProps,
@@ -9,10 +8,12 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { select, tap } from '@/lib/haptics';
 import { motion } from '@/theme/tokens';
-import { useTheme } from '@/theme/useTheme';
 
 export type TouchableProps = Omit<PressableProps, 'style'> & {
-  /** Android always uses the ripple; `opacity` is ignored there. */
+  /**
+   * The same on every platform. Android's ripple is not used: it draws a square over
+   * rounded pills and cards unless every parent clips it.
+   */
   feedback?: 'opacity' | 'scale' | 'none';
   /** Fired on press, before the user's onPress. */
   haptic?: 'tap' | 'select';
@@ -38,8 +39,6 @@ export function Touchable({
   children,
   ...rest
 }: TouchableProps) {
-  const { colors } = useTheme();
-  const isAndroid = Platform.OS === 'android';
   const opacity = useSharedValue(1);
   const scale = useSharedValue(1);
 
@@ -49,7 +48,7 @@ export function Touchable({
   }));
 
   const handlePressIn = (event: GestureResponderEvent) => {
-    if (feedback === 'opacity' && !isAndroid) {
+    if (feedback === 'opacity') {
       opacity.set(withTiming(PRESSED_OPACITY, { duration: motion.fast }));
     }
     if (feedback === 'scale') {
@@ -81,7 +80,6 @@ export function Touchable({
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      android_ripple={feedback === 'none' ? undefined : { color: colors.separator, borderless: false, foreground: true }}
       style={[style, animatedStyle]}
     >
       {children}

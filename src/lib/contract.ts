@@ -115,6 +115,45 @@ export type WaitlistRequest = z.infer<typeof WaitlistRequestSchema>;
 /** Feedback and waitlist answer with this when they succeed. */
 export const OkResponseSchema = z.object({ ok: z.literal(true) });
 
+export const BACKUP_PATH = '/api/backup';
+export const RESTORE_PATH = '/api/restore';
+
+/**
+ * A restore code: 16 characters of Crockford base32 (no I, L, O or U), shown and typed as
+ * four groups, e.g. "7K3Q-M9XD-2HPA-V8RN". 80 random bits, so it cannot be guessed.
+ * The server stores only a SHA-256 of the normalized code.
+ */
+export const BACKUP_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const BACKUP_CODE_PATTERN = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
+
+/** Uppercases, maps look-alikes (O to 0, I and L to 1), drops spaces, and regroups as XXXX-XXXX-XXXX-XXXX. */
+export function normalizeBackupCode(input: string): string {
+  const raw = input
+    .toUpperCase()
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1')
+    .replace(/[^0-9A-Z]/g, '');
+  return raw.match(/.{1,4}/g)?.join('-') ?? '';
+}
+
+/** A backup is the ledger without photo thumbnails; 1.5 MB holds years of meals. */
+export const MAX_BACKUP_BYTES = 1_500_000;
+
+export const BackupRequestSchema = z.object({
+  code: z.string().regex(BACKUP_CODE_PATTERN),
+  /** The LedgerSnapshot from src/store/ledger.ts. The server stores it as opaque JSON. */
+  snapshot: z.record(z.string(), z.unknown()),
+});
+
+export const BackupResponseSchema = z.object({ ok: z.literal(true), savedAt: z.string() });
+
+export const RestoreRequestSchema = z.object({ code: z.string().regex(BACKUP_CODE_PATTERN) });
+
+export const RestoreResponseSchema = z.object({
+  snapshot: z.record(z.string(), z.unknown()),
+  savedAt: z.string(),
+});
+
 export const API_ERROR_KINDS = [
   'bad-request',
   'too-large',

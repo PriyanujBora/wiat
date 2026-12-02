@@ -38,6 +38,8 @@
         overflow: hidden;
         overscroll-behavior: none;
         background-color: #f5f4f0;
+        /* Mobile browsers draw a square highlight on tap; buttons show their own pressed state. */
+        -webkit-tap-highlight-color: transparent;
       }
       @media (prefers-color-scheme: dark) {
         body {

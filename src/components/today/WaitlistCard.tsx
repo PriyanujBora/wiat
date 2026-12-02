@@ -64,12 +64,12 @@ export function WaitlistCard() {
     <Animated.View entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)}>
       <Card style={styles.card}>
         <View style={styles.head}>
-          <AppText variant="subhead" weight="semibold" style={styles.title}>
+          <AppText variant="serifHeadline" style={styles.title}>
             {joined ? 'You’re on the list' : 'Using wiat daily?'}
           </AppText>
           <IconButton
             icon={{ ios: 'xmark', android: 'close' }}
-            size={28}
+            size={36}
             iconSize={14}
             color={colors.inkSecondary}
             accessibilityLabel="Dismiss"
@@ -109,7 +109,7 @@ export function WaitlistCard() {
                 Only used to invite you to the beta.
               </AppText>
               <Button
-                variant="secondary"
+                variant="primary"
                 size="medium"
                 title="Join"
                 disabled={!valid}
@@ -126,7 +126,7 @@ export function WaitlistCard() {
 
 const styles = StyleSheet.create({
   card: {
-    gap: space.sm,
+    gap: space.md,
   },
   head: {
     flexDirection: 'row',

@@ -1,24 +1,33 @@
 import {
   ANALYZE_PATH,
   AnalyzeRequestSchema,
+  BACKUP_PATH,
+  BackupRequestSchema,
   DEVICE_HEADER,
   DEVICE_ID_PATTERN,
   FEEDBACK_PATH,
   FeedbackRequestSchema,
+  MAX_BACKUP_BYTES,
   MAX_BODY_BYTES,
+  RESTORE_PATH,
+  RestoreRequestSchema,
   WAITLIST_PATH,
   WaitlistRequestSchema,
   type AnalyzeResponse,
   type ApiErrorBody,
   type ApiErrorKind,
 } from '../src/lib/contract';
+import { analysisKey, readCachedMeal, sha256Hex, storeCachedMeal } from './cache';
 import { analyzeWithDeepSeek, UpstreamError } from './deepseek';
-import { hashIp, refund, reserve, type QuotaSubject } from './quota';
+import { hashIp, refund, reserve, usedToday, type QuotaSubject } from './quota';
 
 /**
  * The wiat Worker. Static files in dist/ are served by the assets layer before this
  * code runs; only /api/* reaches it (see run_worker_first in wrangler.jsonc).
  */
+
+/** A restore answer: the snapshot exactly as the app saved it, and when. */
+type RestoreResponse = { snapshot: Record<string, unknown>; savedAt: string };
 
 const LOCALHOST_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 /** Generous for a person, tight for a script. Feedback and sign-ups cost nothing but rows. */
@@ -26,6 +35,10 @@ const DAILY_LIMIT_FEEDBACK = 30;
 const DAILY_LIMIT_WAITLIST = 5;
 /** Feedback and sign-ups are tiny; a big body is not one of ours. */
 const MAX_SMALL_BODY_BYTES = 64 * 1024;
+/** Auto-backup saves after most edits, so it gets a higher limit than the others. */
+const DAILY_LIMIT_BACKUP = 200;
+/** Restore is for a new phone or a cleared browser. Every attempt counts, so a code can't be guessed. */
+const DAILY_LIMIT_RESTORE = 20;
 
 const STATUS: Record<ApiErrorKind, number> = {
   'bad-request': 400,
@@ -52,6 +65,12 @@ const MESSAGES: Record<Exclude<ApiErrorKind, 'daily-limit'>, string> = {
 
 const SMALL_LIMIT_MESSAGE = "That's a lot for one day. Try again tomorrow.";
 const TOO_LONG_MESSAGE = "That's too long. Shorten it and try again.";
+const BACKUP_PAUSED_MESSAGE = 'Backups are paused for today. They resume tomorrow.';
+const BACKUP_TOO_LARGE_MESSAGE = 'Your backup is too large to save.';
+const BACKUP_FAILED_MESSAGE = "Your backup couldn't be saved. Try again later.";
+const RESTORE_LIMIT_MESSAGE = 'Too many restore attempts today. Try again tomorrow.';
+const RESTORE_FAILED_MESSAGE = "That code doesn't look right. It has 16 letters and numbers.";
+const RESTORE_NOT_FOUND_MESSAGE = 'No backup found for that code. Check it and try again.';
 
 function dailyLimitMessage(subject: QuotaSubject): string {
   return subject.key.startsWith('d:')
@@ -82,7 +101,11 @@ function corsHeaders(origin: string | null): Record<string, string> {
   };
 }
 
-function json(body: AnalyzeResponse | ApiErrorBody | { ok: true }, status: number, origin: string | null): Response {
+function json(
+  body: AnalyzeResponse | ApiErrorBody | { ok: true } | { ok: true; savedAt: string } | RestoreResponse,
+  status: number,
+  origin: string | null,
+): Response {
   return Response.json(body, {
     status,
     headers: { 'Cache-Control': 'no-store', ...corsHeaders(origin) },
@@ -122,7 +145,12 @@ function deviceOf(request: Request): string | null {
   return DEVICE_ID_PATTERN.test(deviceId) ? deviceId.toLowerCase() : null;
 }
 
-async function analyzeMeal(request: Request, env: Env, origin: string | null): Promise<Response> {
+async function analyzeMeal(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  origin: string | null,
+): Promise<Response> {
   if (!env.DEEPSEEK_API_KEY || !env.IP_SALT) {
     console.error('Missing DEEPSEEK_API_KEY or IP_SALT secret');
     return fail('unavailable', origin);
@@ -135,6 +163,17 @@ async function analyzeMeal(request: Request, env: Env, origin: string | null): P
   const input = AnalyzeRequestSchema.safeParse(body.value);
   if (!input.success) return fail('bad-request', origin);
 
+  // Typed meals only. A cache hit costs no DeepSeek call and no quota slot, so it is answered before reserving.
+  const cacheKey = input.data.text && !input.data.imageBase64 ? await analysisKey(input.data.text) : null;
+  if (cacheKey) {
+    const cached = await readCachedMeal(env.DB, cacheKey);
+    if (cached) {
+      const limit = positiveInt(env.DAILY_LIMIT_DEVICE, 10);
+      const used = await usedToday(env.DB, `d:${deviceId}`);
+      return json({ ...cached, quota: { used, limit } }, 200, origin);
+    }
+  }
+
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   const reservation = await reserve(env.DB, [
     { key: `d:${deviceId}`, limit: positiveInt(env.DAILY_LIMIT_DEVICE, 10) },
@@ -144,6 +183,11 @@ async function analyzeMeal(request: Request, env: Env, origin: string | null): P
 
   try {
     const meal = await analyzeWithDeepSeek(input.data, env.DEEPSEEK_API_KEY);
+    if (cacheKey && meal.items.length > 0) {
+      ctx.waitUntil(
+        storeCachedMeal(env.DB, cacheKey, meal).catch((error) => console.error('Cache write failed', error)),
+      );
+    }
     return json(
       { ...meal, quota: { used: reservation.used, limit: reservation.subjects[0].limit } },
       200,
@@ -204,8 +248,72 @@ async function joinWaitlist(request: Request, env: Env, origin: string | null): 
   return json({ ok: true }, 200, origin);
 }
 
+/**
+ * Auto-backup: stores the ledger snapshot under the SHA-256 of its restore code. Saving
+ * again with the same code replaces the snapshot, so the code is the only key a person needs.
+ */
+async function saveBackup(request: Request, env: Env, origin: string | null): Promise<Response> {
+  const deviceId = deviceOf(request);
+  if (!deviceId) return fail('bad-request', origin, BACKUP_FAILED_MESSAGE);
+  const body = await readJson(request, MAX_BACKUP_BYTES);
+  if (!body.ok) {
+    return fail(body.kind, origin, body.kind === 'too-large' ? BACKUP_TOO_LARGE_MESSAGE : BACKUP_FAILED_MESSAGE);
+  }
+  const input = BackupRequestSchema.safeParse(body.value);
+  if (!input.success) return fail('bad-request', origin, BACKUP_FAILED_MESSAGE);
+
+  const reservation = await reserve(env.DB, [{ key: `b:${deviceId}`, limit: DAILY_LIMIT_BACKUP }]);
+  if (!reservation.ok) return fail('daily-limit', origin, BACKUP_PAUSED_MESSAGE);
+
+  const savedAt = new Date().toISOString();
+  try {
+    await env.DB.prepare(
+      'INSERT INTO backups (code_hash, snapshot, updated_at, device) VALUES (?1, ?2, ?3, ?4) ' +
+        'ON CONFLICT(code_hash) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at, device = excluded.device',
+    )
+      .bind(await sha256Hex(input.data.code), JSON.stringify(input.data.snapshot), savedAt, deviceId)
+      .run();
+  } catch (error) {
+    console.error('Backup failed', error);
+    await refund(env.DB, reservation);
+    return fail('unavailable', origin, BACKUP_FAILED_MESSAGE);
+  }
+  return json({ ok: true, savedAt }, 200, origin);
+}
+
+/**
+ * Restore by code. Every attempt takes a slot per hashed IP, found or not, so the
+ * 80-bit code can't be searched at any useful speed.
+ */
+async function restoreBackup(request: Request, env: Env, origin: string | null): Promise<Response> {
+  if (!env.IP_SALT) {
+    console.error('Missing IP_SALT secret');
+    return fail('unavailable', origin);
+  }
+  const deviceId = deviceOf(request);
+  if (!deviceId) return fail('bad-request', origin, RESTORE_FAILED_MESSAGE);
+  const body = await readJson(request, MAX_SMALL_BODY_BYTES);
+  if (!body.ok) {
+    return fail(body.kind, origin, body.kind === 'too-large' ? TOO_LONG_MESSAGE : RESTORE_FAILED_MESSAGE);
+  }
+  const input = RestoreRequestSchema.safeParse(body.value);
+  if (!input.success) return fail('bad-request', origin, RESTORE_FAILED_MESSAGE);
+
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const reservation = await reserve(env.DB, [
+    { key: `r:${await hashIp(ip, env.IP_SALT)}`, limit: DAILY_LIMIT_RESTORE },
+  ]);
+  if (!reservation.ok) return fail('daily-limit', origin, RESTORE_LIMIT_MESSAGE);
+
+  const row = await env.DB.prepare('SELECT snapshot, updated_at FROM backups WHERE code_hash = ?1')
+    .bind(await sha256Hex(input.data.code))
+    .first<{ snapshot: string; updated_at: string }>();
+  if (!row) return fail('not-found', origin, RESTORE_NOT_FOUND_MESSAGE);
+  return json({ snapshot: JSON.parse(row.snapshot) as Record<string, unknown>, savedAt: row.updated_at }, 200, origin);
+}
+
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 
@@ -215,9 +323,11 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     if (request.method === 'POST') {
-      if (url.pathname === ANALYZE_PATH) return analyzeMeal(request, env, origin);
+      if (url.pathname === ANALYZE_PATH) return analyzeMeal(request, env, ctx, origin);
       if (url.pathname === FEEDBACK_PATH) return saveFeedback(request, env, origin);
       if (url.pathname === WAITLIST_PATH) return joinWaitlist(request, env, origin);
+      if (url.pathname === BACKUP_PATH) return saveBackup(request, env, origin);
+      if (url.pathname === RESTORE_PATH) return restoreBackup(request, env, origin);
     }
     return fail('not-found', origin);
   },

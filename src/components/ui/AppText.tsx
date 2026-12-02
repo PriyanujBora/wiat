@@ -12,6 +12,7 @@ export type AppTextProps = TextProps & {
   color?: string;
   /** Tabular figures. Use on every number. */
   numeric?: boolean;
+  /** Ignored for the serif variants: their weight is in the family name. */
   weight?: 'regular' | 'semibold' | 'bold';
 };
 
@@ -40,6 +41,8 @@ export function AppText({ variant = 'body', tone = 'ink', color, numeric = false
     ...tokens.type[variant],
     color: color ?? colors[TONE_TO_COLOR[tone]],
   };
-  const weightStyle: TextStyle | undefined = weight ? { fontWeight: WEIGHT[weight] } : undefined;
+  const isSerif = tokens.SERIF_VARIANTS.includes(variant);
+  // A fontWeight on a serif style would make Android fake-bold it.
+  const weightStyle: TextStyle | undefined = weight && !isSerif ? { fontWeight: WEIGHT[weight] } : undefined;
   return <Text {...rest} style={[base, numeric ? TABULAR : undefined, weightStyle, style]} />;
 }

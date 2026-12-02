@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   field: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: tokens.space.lg,
     paddingVertical: tokens.space.md,
     borderRadius: tokens.radius.control,

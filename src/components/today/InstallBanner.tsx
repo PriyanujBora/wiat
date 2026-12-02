@@ -30,13 +30,11 @@ export function InstallBanner() {
           ios="plus.app"
           android={method === 'ios' ? 'ios_share' : 'add_to_home_screen'}
           size={22}
-          color={colors.accent}
+          color={colors.ink}
           style={styles.icon}
         />
         <View style={styles.text}>
-          <AppText variant="subhead" weight="semibold">
-            Add wiat to your Home Screen
-          </AppText>
+          <AppText variant="serifHeadline">Add wiat to your Home Screen</AppText>
           <AppText variant="footnote" tone="secondary">
             {method === 'ios'
               ? 'Tap Share, then Add to Home Screen. It opens like an app at your next meal.'
@@ -44,13 +42,13 @@ export function InstallBanner() {
           </AppText>
           {method === 'prompt' ? (
             <View style={styles.action}>
-              <Button variant="secondary" size="medium" title="Add to Home Screen" onPress={() => void install()} />
+              <Button variant="primary" size="medium" title="Add to Home Screen" onPress={() => void install()} />
             </View>
           ) : null}
         </View>
         <IconButton
           icon={{ ios: 'xmark', android: 'close' }}
-          size={28}
+          size={36}
           iconSize={14}
           color={colors.inkSecondary}
           accessibilityLabel="Dismiss"
@@ -68,7 +66,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   icon: {
-    marginTop: 2,
+    marginTop: space.xs,
   },
   text: {
     flex: 1,

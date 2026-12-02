@@ -6,6 +6,8 @@ The name is always written **wiat**, in lowercase. Never spell out what it stand
 
 This spec is binding. When a choice isn't covered here, pick the quieter option.
 
+> **v2 note:** [V2.md](V2.md) supersedes this file wherever they disagree: the warm paper palette and serif display type, radii, black pill buttons, onboarding, Log again, the protein coach, streaks, Your week, backup and sharing. Sections below that v2 does not touch (the key three, platform rules, accessibility, motion, Review behavior, the web shell, flag and waitlist) still apply.
+
 ## The one idea
 
 **It reads like a real, shipped app from a good studio. Every screen has one thing the eye lands on, the words are few and real, and every motion has a cause.**

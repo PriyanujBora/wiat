@@ -2,6 +2,8 @@
 
 A food ledger for the gym. Type what you ate or photograph your plate. wiat lists each food with its portion, calories, protein and fiber, and adds the meal to your day. Carbs, fat, sugar and sodium sit behind "Carbs, fat and more".
 
+New users answer a few questions (goal, training days, body, diet) and get daily calorie, protein and fiber targets with the reasoning shown. Today then helps them hit those numbers: **Log again** re-adds a usual meal in one tap with the same numbers, a **protein to go** card suggests Indian foods that close the gap for their diet, and a streak and a **Your week** screen show progress. Meals can be backed up under a restore code and shared as an image card.
+
 Built with Expo SDK 58 for iOS, Android and the web. Meals are analyzed by DeepSeek (`deepseek-flash`) through a small Cloudflare Worker in `worker/`, which holds the API key and the daily quota. The same Worker serves the web app.
 
 ## Run it locally
@@ -43,6 +45,9 @@ npm run deploy                           # expo export --platform web && wrangle
 - Bodies over 2 MB are refused.
 - `POST /api/feedback` stores an "Estimate off? Flag meal" report: the reason, an optional note and the meal's foods with their numbers (never the photo). Up to 30 a day per device.
 - `POST /api/waitlist` adds `{ "email", "platform" }` to the native-app waitlist. Each email is stored once, and the answer is the same whether it was new or not. Up to 5 a day per device.
+- `POST /api/backup` saves `{ "code", "snapshot" }` under a restore code (16 characters, shown as four groups). Only a SHA-256 of the code is stored. Saving again with the same code replaces the snapshot. Up to 200 a day per device.
+- `POST /api/restore` takes `{ "code" }` and returns `{ "snapshot", "savedAt" }`, or a 404 when no backup has that code. Every attempt counts against 20 a day per hashed IP, so codes can't be searched.
+- **Analysis cache:** typed meals (no photo) are stored in D1 for 30 days, keyed by the lowercased, trimmed text. The same words get the same answer with no DeepSeek call and no quota used. Bump the `v1` prefix in `worker/cache.ts` whenever the system prompt in `worker/deepseek.ts` changes.
 - **Model:** `deepseek-flash` for photos and text, with thinking off. The system prompt never changes, so DeepSeek's context cache serves it after the first request.
 - The Workers free plan allows 10 ms of CPU per request. Waiting on DeepSeek doesn't count toward it. If large photo uploads hit the limit, the paid plan removes it.
 
@@ -64,8 +69,9 @@ npm run beta:export -- --local     # the same from the local database
 ## Docs
 
 - [docs/PLAN.md](docs/PLAN.md): architecture, stack and build pipeline
-- [docs/DESIGN.md](docs/DESIGN.md): the design spec every screen follows
+- [docs/DESIGN.md](docs/DESIGN.md): the original design spec (platform rules, the key three, Review)
+- [docs/V2.md](docs/V2.md): the v2 plan and design language; wins where it disagrees with DESIGN.md
 
 ## Notes
 
-- Store builds: `npx eas-cli@latest build --platform ios|android`. Native builds need `EXPO_PUBLIC_API_URL` set to the deployed Worker's URL.
+- Store builds: `npx eas-cli@latest build --platform ios|android`. Native builds need `EXPO_PUBLIC_API_URL` set to the deployed Worker's URL, and `EXPO_PUBLIC_SITE_URL` set to the public web address so the share card can name it (the web app uses its own origin).

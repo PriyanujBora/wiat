@@ -51,6 +51,15 @@ export async function reserve(db: D1Database, subjects: QuotaSubject[]): Promise
   return { ok: true, day, subjects, used: counts[0] };
 }
 
+/** Today's count for one subject, read without taking a slot. */
+export async function usedToday(db: D1Database, key: string): Promise<number> {
+  const row = await db
+    .prepare('SELECT count FROM usage WHERE day = ?1 AND subject = ?2')
+    .bind(quotaDay(), key)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
 export async function refund(db: D1Database, reservation: Extract<Reservation, { ok: true }>): Promise<void> {
   await refundAll(db, reservation.day, reservation.subjects);
 }

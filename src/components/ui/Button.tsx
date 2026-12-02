@@ -1,11 +1,12 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { hitTarget, radius, space } from '@/theme/tokens';
+import { buttonHeight, hitTarget, radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { Touchable } from './Touchable';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'plain' | 'destructive';
+/** destructive: red text, no fill. danger: filled red, for the confirming action of a delete. */
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'plain' | 'destructive' | 'danger';
 export type ButtonSize = 'large' | 'medium';
 
 export type ButtonProps = {
@@ -22,8 +23,7 @@ export type ButtonProps = {
   accessibilityLabel?: string;
 };
 
-const HEIGHT: Record<ButtonSize, number> = { large: 52, medium: 44 };
-
+/** Fully rounded pills. Large is the full-width action at the foot of a screen. */
 export function Button({
   title,
   onPress,
@@ -37,21 +37,25 @@ export function Button({
 }: ButtonProps) {
   const { colors } = useTheme();
 
-  const look = (() => {
+  const look: { background: string; text: string; border?: string } = (() => {
     switch (variant) {
       case 'primary':
         return { background: colors.primary, text: colors.onPrimary };
       case 'secondary':
         return { background: colors.raised, text: colors.ink };
+      case 'outline':
+        return { background: 'transparent', text: colors.ink, border: colors.border };
       case 'plain':
-        return { background: 'transparent', text: colors.accent };
+        return { background: 'transparent', text: colors.ink };
       case 'destructive':
         return { background: 'transparent', text: colors.danger };
+      case 'danger':
+        return { background: colors.danger, text: colors.onAccent };
     }
   })();
 
-  const height = HEIGHT[size];
-  // Medium is 44pt; pad the touch area up to the platform minimum (48dp on Android).
+  const height = buttonHeight[size];
+  // Pad the touch area up to the platform minimum (44pt iOS, 48dp Android).
   const slop = Math.max(0, (hitTarget - height) / 2);
 
   return (
@@ -66,8 +70,10 @@ export function Button({
       style={[
         styles.base,
         {
-          height,
+          minHeight: height,
           backgroundColor: look.background,
+          borderColor: look.border,
+          borderWidth: look.border ? 1 : 0,
           alignSelf: block ? 'stretch' : 'flex-start',
         },
       ]}
@@ -93,7 +99,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.xl,
-    borderRadius: radius.control,
+    borderRadius: radius.pill,
     borderCurve: 'continuous',
   },
   content: {

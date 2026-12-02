@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
-  Alert,
   Dimensions,
   Keyboard,
   Platform,
@@ -10,6 +9,7 @@ import {
   View,
   type KeyboardEvent,
   type LayoutChangeEvent,
+  type TextInputInstance,
 } from 'react-native';
 import Animated, {
   FadeIn,
@@ -24,18 +24,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from '@/components/ui';
 import { tap } from '@/lib/haptics';
 import { captureFromCamera, PermissionDeniedError, pickFromLibrary, type PickedImage } from '@/lib/image';
+import { showSheet } from '@/lib/sheet';
+import { showToast } from '@/lib/toast';
 import type { MealInput } from '@/lib/types';
 import { useDraft } from '@/store/draft';
 import { motion, radius, space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
+/** Fills the field with `text` and focuses it. A new `nonce` fills it again, even with the same text. */
+export type ComposerPrefill = { text: string; nonce: number };
+
 type ComposerProps = {
   /** Reports the bar's height so the list can leave room for it. */
   onHeightChange?: (height: number) => void;
+  prefill?: ComposerPrefill;
 };
 
 const MAX_INPUT_HEIGHT = 110; // four lines of body text plus padding
 const SEND_SIZE = 32;
+const FIELD_HEIGHT = 48;
+const CAMERA_SIZE = 48;
 /** Web: the visible area shrinking by more than this means an on-screen keyboard, not the address bar. */
 const WEB_KEYBOARD_MIN = 120;
 
@@ -50,16 +58,29 @@ function overlapOf(event: KeyboardEvent): number {
  * On Android the window resizes for the keyboard (adjustResize, edge to edge),
  * so the bar is already above it and only the bottom padding changes.
  */
-export function Composer({ onHeightChange }: ComposerProps) {
+export function Composer({ onHeightChange, prefill }: ComposerProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const lift = useSharedValue(0);
+  const inputRef = useRef<TextInputInstance>(null);
+  // The last prefill applied. A new nonce fills the field during render, so the text is
+  // right on the first paint and the effect below only moves focus.
+  const [appliedNonce, setAppliedNonce] = useState<number | undefined>(undefined);
+  if (prefill && prefill.nonce !== appliedNonce) {
+    setAppliedNonce(prefill.nonce);
+    setText(prefill.text);
+  }
+  const prefillNonce = prefill?.nonce;
 
   const useGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const trimmed = text.trim();
   const hasText = trimmed.length > 0;
+
+  useEffect(() => {
+    if (prefillNonce !== undefined) inputRef.current?.focus();
+  }, [prefillNonce]);
 
   useEffect(() => {
     // Web: the page itself is sized to the area above the keyboard (public/index.html),
@@ -116,11 +137,9 @@ export function Composer({ onHeightChange }: ComposerProps) {
     try {
       image = await source();
     } catch (error) {
-      if (error instanceof PermissionDeniedError) {
-        Alert.alert(error.message);
-      } else {
-        Alert.alert("Couldn't open that photo.");
-      }
+      showToast({
+        message: error instanceof PermissionDeniedError ? error.message : "Couldn't open that photo.",
+      });
       return;
     }
     if (!image) return;
@@ -148,26 +167,32 @@ export function Composer({ onHeightChange }: ComposerProps) {
       );
       return;
     }
-    Alert.alert('Add a photo', undefined, [
-      { text: 'Take photo', onPress: () => void runPhoto(captureFromCamera) },
-      { text: 'Choose from library', onPress: () => void runPhoto(pickFromLibrary) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    showSheet({
+      title: 'Add a photo',
+      message: 'A clear, top-down shot of the whole plate works best.',
+      actions: [
+        {
+          label: 'Take photo',
+          icon: { ios: 'camera', android: 'photo_camera' },
+          onPress: () => void runPhoto(captureFromCamera),
+        },
+        {
+          label: 'Choose from library',
+          icon: { ios: 'photo.on.rectangle', android: 'photo_library' },
+          onPress: () => void runPhoto(pickFromLibrary),
+        },
+        { label: 'Cancel', style: 'cancel' },
+      ],
+    });
   };
 
   const bottomPadding = keyboardOpen ? space.sm : insets.bottom + space.xs;
 
   const row = (
     <View style={styles.row}>
-      <IconButton
-        icon={{ ios: 'camera', android: 'photo_camera' }}
-        accessibilityLabel="Add a photo"
-        onPress={addPhoto}
-        size={44}
-        iconSize={20}
-      />
       <View style={[styles.field, { backgroundColor: colors.raised }]}>
         <TextInput
+          ref={inputRef}
           value={text}
           onChangeText={setText}
           placeholder="What did you eat?"
@@ -196,6 +221,14 @@ export function Composer({ onHeightChange }: ComposerProps) {
           </Animated.View>
         ) : null}
       </View>
+      <IconButton
+        icon={{ ios: 'camera', android: 'photo_camera' }}
+        accessibilityLabel="Add a photo"
+        onPress={addPhoto}
+        variant="tinted"
+        size={CAMERA_SIZE}
+        iconSize={20}
+      />
     </View>
   );
 
@@ -247,17 +280,17 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    minHeight: 44,
+    minHeight: FIELD_HEIGHT,
     paddingLeft: space.lg,
-    paddingRight: 6,
-    borderRadius: radius.card,
+    paddingRight: space.sm,
+    borderRadius: radius.pill,
     borderCurve: 'continuous',
   },
   input: {
     flex: 1,
     ...type.body,
-    paddingTop: 11,
-    paddingBottom: 11,
+    paddingTop: 13,
+    paddingBottom: 13,
     maxHeight: MAX_INPUT_HEIGHT,
     paddingHorizontal: 0,
   },
@@ -266,8 +299,8 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
     outlineColor: 'transparent',
   },
-  // Bottom-aligned 6pt inset centers the 32pt disc in the 44pt field on one line.
+  // Bottom-aligned 8pt inset centers the 32pt disc in the 48pt field on one line.
   sendSlot: {
-    marginBottom: 6,
+    marginBottom: space.sm,
   },
 });

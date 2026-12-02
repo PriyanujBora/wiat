@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Image } from 'expo-image';
-import { AppText, Button, Card, Disclosure, Divider, NutrientGrid } from '@/components/ui';
+import { AppText, Button, Card, Collapsible, Disclosure, Divider, NutrientGrid } from '@/components/ui';
 import { FlagMeal } from '@/components/entry/FlagMeal';
 import { confirmDelete } from '@/components/today/confirmDelete';
-import { formatTime, fromDayKey } from '@/lib/dates';
-import { warning } from '@/lib/haptics';
+import { formatTime, fromDayKey, todayKey } from '@/lib/dates';
+import { success, warning } from '@/lib/haptics';
 import { entryTotals, formatGrams, formatKcal, itemNutrients, moreNutrientCells } from '@/lib/nutrition';
+import { showToast } from '@/lib/toast';
 import type { FoodItem } from '@/lib/types';
 import { useEntry, useLedger } from '@/store/ledger';
 import { radius, space } from '@/theme/tokens';
@@ -35,6 +36,8 @@ export default function EntryDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const entry = useEntry(id);
   const removeEntry = useLedger((s) => s.removeEntry);
+  const logAgain = useLedger((s) => s.logAgain);
+  const headerHeight = useHeaderHeight();
   const leaving = useRef(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -46,6 +49,22 @@ export default function EntryDetail() {
   if (!entry) return null;
 
   const totals = entryTotals(entry);
+  // The header is transparent and only has a back button, so content starts under it. iOS
+  // insets the scroll view itself; elsewhere the measured header height is added here.
+  const headerInset = Platform.OS === 'ios' ? 0 : headerHeight;
+
+  // Copies the meal onto today (no AI call). Undo removes the copy again.
+  const onLogAgain = () => {
+    const id = logAgain(entry.id, todayKey());
+    if (!id) return;
+    success();
+    showToast({
+      message: 'Added to today',
+      actionLabel: 'Undo',
+      onAction: () => removeEntry(id),
+    });
+    router.back();
+  };
 
   const onDelete = () => {
     confirmDelete({
@@ -60,18 +79,20 @@ export default function EntryDetail() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ title: entry.title }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: space.lg + headerInset }]}
       >
         <View style={styles.header}>
           {entry.thumbnail ? (
             <Image source={{ uri: entry.thumbnail }} style={styles.thumb} contentFit="cover" />
           ) : null}
-          <AppText variant="subhead" tone="secondary" style={styles.headerText}>
-            {`Logged ${formatTime(entry.createdAt)} · ${formatDay(entry.date)}`}
-          </AppText>
+          <View style={styles.headerText}>
+            <AppText variant="serifTitle2">{entry.title}</AppText>
+            <AppText variant="subhead" tone="secondary">
+              {`Logged ${formatTime(entry.createdAt)} · ${formatDay(entry.date)}`}
+            </AppText>
+          </View>
         </View>
 
         <Card padded={false}>
@@ -83,7 +104,7 @@ export default function EntryDetail() {
                 <View style={styles.item}>
                   <View style={styles.itemHead}>
                     <View style={styles.itemText}>
-                      <AppText variant="headline">{item.name}</AppText>
+                      <AppText variant="serifHeadline">{item.name}</AppText>
                       <AppText variant="subhead" tone="secondary" numeric>
                         {portionLine(item)}
                       </AppText>
@@ -116,7 +137,7 @@ export default function EntryDetail() {
             {isIOS ? 'TOTALS' : 'Totals'}
           </AppText>
           <Card>
-            <Animated.View layout={LinearTransition}>
+            <View>
               <View
                 accessible
                 accessibilityLabel={`Calories ${formatKcal(totals.calories)} kcal, protein ${formatGrams(totals.protein)} grams, fiber ${formatGrams(totals.fiber)} grams`}
@@ -131,10 +152,16 @@ export default function EntryDetail() {
                 onToggle={() => setExpanded((open) => !open)}
                 style={styles.disclosure}
               />
-              {expanded ? <NutrientGrid cells={moreNutrientCells(totals)} style={styles.grid} /> : null}
-            </Animated.View>
+              <Collapsible expanded={expanded}>
+                <View style={styles.grid}>
+                  <NutrientGrid cells={moreNutrientCells(totals)} animated={false} />
+                </View>
+              </Collapsible>
+            </View>
           </Card>
         </View>
+
+        <Button title="Log again today" block onPress={onLogAgain} />
 
         <FlagMeal entry={entry} />
 
@@ -180,7 +207,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingTop: space.lg,
     paddingHorizontal: space.xl,
     paddingBottom: space.huge,
     gap: space.xxl,
@@ -198,6 +224,7 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
+    gap: space.xs,
   },
   item: {
     paddingVertical: space.md + space.xs,
@@ -250,6 +277,6 @@ const styles = StyleSheet.create({
     marginTop: space.md,
   },
   grid: {
-    marginTop: space.xs,
+    paddingTop: space.xs,
   },
 });

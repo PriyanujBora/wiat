@@ -1,10 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { AppText, Card, IconButton, NutrientGrid, Stepper, Touchable } from '@/components/ui';
+import { AppText, Card, Chip, Collapsible, IconButton, NutrientGrid, Stepper } from '@/components/ui';
 import { useDraft } from '@/store/draft';
 import { formatGrams, formatKcal, itemNutrients, moreNutrientCells } from '@/lib/nutrition';
 import type { FoodItem } from '@/lib/types';
-import { motion, radius, space } from '@/theme/tokens';
+import { motion, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 export type FoodItemCardProps = {
@@ -13,10 +13,15 @@ export type FoodItemCardProps = {
   index: number;
   /** Carbs, fat, sugar and sodium, opened for every card at once by the one toggle on Review. */
   showMore: boolean;
+  /**
+   * Fade out when removed. Turn off while the Review screen is closing: on web, Reanimated
+   * re-attaches exiting views during unmount and the nested animationend events remove them twice.
+   */
+  animateExit?: boolean;
 };
 
 /** One analyzed food: name, kcal, portion, macros and servings. */
-export function FoodItemCard({ item, index, showMore }: FoodItemCardProps) {
+export function FoodItemCard({ item, index, showMore, animateExit = true }: FoodItemCardProps) {
   const { colors } = useTheme();
   const setServings = useDraft((s) => s.setServings);
   const removeItem = useDraft((s) => s.removeItem);
@@ -31,11 +36,11 @@ export function FoodItemCard({ item, index, showMore }: FoodItemCardProps) {
     <Animated.View
       entering={FadeInDown.delay(index * motion.stagger).springify().damping(18)}
       layout={LinearTransition}
-      exiting={FadeOut.duration(motion.fast)}
+      exiting={animateExit ? FadeOut.duration(motion.fast) : undefined}
     >
       <Card>
         <View style={styles.titleRow}>
-          <AppText variant="headline" style={styles.name}>
+          <AppText variant="serifHeadline" style={styles.name}>
             {item.name}
           </AppText>
           <AppText variant="headline" numeric>
@@ -69,27 +74,15 @@ export function FoodItemCard({ item, index, showMore }: FoodItemCardProps) {
               {question.text}
             </AppText>
             <View style={styles.options}>
-              {question.options.map((option, optionIndex) => {
-                const isEstimate = option.factor === 1;
-                return (
-                  <Touchable
-                    key={`${option.label}-${optionIndex}`}
-                    feedback="scale"
-                    haptic="select"
-                    accessibilityLabel={`${option.label}, ${item.name}`}
-                    style={[styles.chip, { backgroundColor: colors.raised }]}
-                    onPress={() => answerQuantity(item.id, optionIndex)}
-                  >
-                    <AppText
-                      variant="subhead"
-                      weight={isEstimate ? 'semibold' : undefined}
-                      numberOfLines={1}
-                    >
-                      {option.label}
-                    </AppText>
-                  </Touchable>
-                );
-              })}
+              {/* Nothing is selected until tapped: answering removes the question. */}
+              {question.options.map((option, optionIndex) => (
+                <Chip
+                  key={`${option.label}-${optionIndex}`}
+                  label={option.label}
+                  accessibilityLabel={`${option.label}, ${item.name}`}
+                  onPress={() => answerQuantity(item.id, optionIndex)}
+                />
+              ))}
             </View>
           </View>
         ) : null}
@@ -99,9 +92,11 @@ export function FoodItemCard({ item, index, showMore }: FoodItemCardProps) {
           <MacroValue color={colors.fiber} grams={nutrients.fiber} name="fiber" />
         </View>
 
-        {showMore ? (
-          <NutrientGrid cells={moreNutrientCells(nutrients)} style={styles.moreGrid} />
-        ) : null}
+        <Collapsible expanded={showMore}>
+          <View style={styles.moreGrid}>
+            <NutrientGrid cells={moreNutrientCells(nutrients)} animated={false} />
+          </View>
+        </Collapsible>
 
         {question ? null : (
           <Animated.View entering={FadeIn.duration(motion.fast)} style={styles.servingsRow}>
@@ -157,16 +152,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
     marginTop: space.sm,
   },
-  chip: {
-    minHeight: 36,
-    paddingVertical: space.xs,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
   macros: {
     marginTop: space.md,
     flexDirection: 'row',
@@ -175,7 +160,7 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
   },
   moreGrid: {
-    marginTop: space.md,
+    paddingTop: space.md,
   },
   macro: {
     flexDirection: 'row',

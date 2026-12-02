@@ -1,4 +1,5 @@
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { ActionSheetIOS, Platform } from 'react-native';
+import { showSheet } from '@/lib/sheet';
 
 const TITLE = 'Discard this meal?';
 const MESSAGE = "The foods and your answers won't be saved.";
@@ -7,14 +8,10 @@ const KEEP_LABEL = 'Keep editing';
 
 /**
  * Asks before closing the Review sheet throws away an analyzed meal. iOS uses an action
- * sheet with a destructive item (the system's discard pattern), Android an alert, and web
- * window.confirm, where Alert has no buttons.
+ * sheet with a destructive item (the system's discard pattern); Android and web use wiat's
+ * own bottom sheet.
  */
 export function confirmDiscard(onDiscard: () => void): void {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.confirm(`${TITLE}\n${MESSAGE}`)) onDiscard();
-    return;
-  }
   if (Platform.OS === 'ios') {
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -30,8 +27,12 @@ export function confirmDiscard(onDiscard: () => void): void {
     );
     return;
   }
-  Alert.alert(TITLE, MESSAGE, [
-    { text: KEEP_LABEL, style: 'cancel' },
-    { text: DISCARD_LABEL, style: 'destructive', onPress: onDiscard },
-  ]);
+  showSheet({
+    title: TITLE,
+    message: MESSAGE,
+    actions: [
+      { label: DISCARD_LABEL, style: 'destructive', onPress: onDiscard },
+      { label: KEEP_LABEL, style: 'cancel' },
+    ],
+  });
 }

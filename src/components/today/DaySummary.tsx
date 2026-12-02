@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
-import { AppText, Card, Disclosure, MacroBar, NutrientGrid, ProgressRing } from '@/components/ui';
+import { AppText, Card, Collapsible, Disclosure, MacroBar, NutrientGrid, ProgressRing } from '@/components/ui';
 import { dayTotals, formatKcal, moreNutrientCells } from '@/lib/nutrition';
 import { useDayEntries, useLedger } from '@/store/ledger';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
-const RING_SIZE = 76;
+const RING_SIZE = 84;
 const RING_STROKE = 8;
 
 /**
@@ -26,6 +25,7 @@ export function DaySummary() {
   const remaining = goal - eaten;
   const over = remaining < 0;
   const ratio = goal > 0 ? totals.calories / goal : 0;
+  const proteinGoalHit = goals.protein > 0 && totals.protein >= goals.protein;
 
   const ringLabel = over
     ? `${formatKcal(eaten)} of ${formatKcal(goal)} kcal eaten, ${formatKcal(-remaining)} over`
@@ -34,7 +34,7 @@ export function DaySummary() {
   return (
     <Card>
       <View style={styles.top}>
-        <View>
+        <View style={styles.summary}>
           <AppText variant="display" numeric>
             {formatKcal(eaten)}
           </AppText>
@@ -57,20 +57,27 @@ export function DaySummary() {
           accessibilityLabel={ringLabel}
         />
       </View>
-      <Animated.View layout={LinearTransition} style={styles.lower}>
+      <View style={styles.lower}>
         <View style={styles.bars}>
           <MacroBar label="Protein" value={totals.protein} goal={goals.protein} color={colors.protein} />
           <MacroBar label="Fiber" value={totals.fiber} goal={goals.fiber} color={colors.fiber} />
+          {proteinGoalHit ? (
+            <AppText variant="subhead" tone="success">
+              Protein goal hit. Nice work!
+            </AppText>
+          ) : null}
         </View>
         <Disclosure
           expanded={expanded}
           onToggle={() => setExpanded((open) => !open)}
           style={styles.disclosure}
         />
-        {expanded ? (
-          <NutrientGrid cells={moreNutrientCells(totals, goals)} style={styles.grid} />
-        ) : null}
-      </Animated.View>
+        <Collapsible expanded={expanded}>
+          <View style={styles.grid}>
+            <NutrientGrid cells={moreNutrientCells(totals, goals)} animated={false} />
+          </View>
+        </Collapsible>
+      </View>
     </Card>
   );
 }
@@ -80,6 +87,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: space.md,
+  },
+  summary: {
+    flexShrink: 1,
   },
   lower: {
     marginTop: space.lg,
@@ -92,6 +103,6 @@ const styles = StyleSheet.create({
     marginBottom: -space.md,
   },
   grid: {
-    marginTop: space.xs,
+    paddingTop: space.xs,
   },
 });

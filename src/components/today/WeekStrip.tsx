@@ -10,6 +10,8 @@ import { useTheme } from '@/theme/useTheme';
 const WEEKS_BACK = 26;
 const DISC = 40;
 const DOT = space.xs;
+/** Today, when it is not the selected day: a hairline ring instead of a fill. */
+const TODAY_RING = 1.5;
 /**
  * Seven columns share the width, so the strip's text grows with the system text size up
  * to 1.5×; past that the circles would not fit a phone. The rest of the screen scales fully.
@@ -41,13 +43,8 @@ function DayCell({ day, today, selected, hasEntries, onSelect, metrics }: DayCel
   const future = isFuture(day);
   const isToday = day === today;
 
-  const numberColor = selected
-    ? colors.onAccent
-    : future
-      ? colors.inkTertiary
-      : isToday
-        ? colors.accent
-        : colors.ink;
+  // Selection is ink, not color: the accent is reserved for the calorie arc.
+  const numberColor = selected ? colors.onPrimary : future ? colors.inkTertiary : colors.ink;
 
   const body = (
     <>
@@ -58,18 +55,20 @@ function DayCell({ day, today, selected, hasEntries, onSelect, metrics }: DayCel
         style={[
           styles.disc,
           { width: metrics.disc, height: metrics.disc, borderRadius: metrics.disc / 2 },
-          selected ? { backgroundColor: colors.accent } : null,
+          selected ? { backgroundColor: colors.primary } : null,
+          isToday && !selected ? { borderWidth: TODAY_RING, borderColor: colors.ink } : null,
         ]}
       >
         <AppText variant="headline" numeric color={numberColor} maxFontSizeMultiplier={MAX_SCALE}>
           {dayOfMonth(day)}
         </AppText>
       </View>
-      <View style={[styles.dot, { backgroundColor: hasEntries ? colors.inkTertiary : 'transparent' }]} />
+      <View style={[styles.dot, { backgroundColor: hasEntries ? colors.ink : 'transparent' }]} />
     </>
   );
 
-  const label = `${dayTitle(day)}${isToday ? ', today' : ''}${hasEntries ? ', has meals' : ''}`;
+  // dayTitle already reads "Today" and "Yesterday", so no separate "today" word is added.
+  const label = `${dayTitle(day)}${hasEntries ? ', has meals' : ''}`;
 
   if (future) {
     return (

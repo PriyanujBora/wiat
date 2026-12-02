@@ -78,6 +78,43 @@ export type Goals = {
 
 export const DEFAULT_GOALS: Goals = { calories: 2200, protein: 140, fiber: 30, carbs: 240, fat: 70 };
 
+/** What the person is training for. Sets the calorie adjustment and protein per kg. */
+export type TrainingGoal = 'build-muscle' | 'lose-fat' | 'stay-fit';
+
+/** Training sessions per week, in the buckets onboarding offers. */
+export type TrainingDays = '0-2' | '3-4' | '5+';
+
+/** Used only for the BMR formula. */
+export type Sex = 'male' | 'female';
+
+/** Filters protein suggestions: veg never sees eggs or meat; egg sees eggs but no meat. */
+export type Diet = 'veg' | 'egg' | 'non-veg';
+
+/** Everything onboarding asks. Stays on the device (and in the backup, if turned on). */
+export type Profile = {
+  /** First name for the greeting; empty when skipped. */
+  name: string;
+  goal: TrainingGoal;
+  trainingDays: TrainingDays;
+  sex: Sex;
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  diet: Diet;
+};
+
+/** A ready-made food with fixed numbers: protein suggestions and anything logged without AI. */
+export type CatalogFood = {
+  id: string;
+  name: string;
+  /** Household portion, e.g. "1 katori (150 g)". */
+  portion: string;
+  grams: number;
+  /** Lowest diet that can eat it: 'veg' foods suit everyone, 'non-veg' only non-veg. */
+  diet: Diet;
+  nutrients: Nutrients;
+};
+
 /** The nutrients shown at a glance. Everything else sits behind the "Carbs, fat and more" toggle. */
 export const KEY_NUTRIENTS = ['calories', 'protein', 'fiber'] as const;
 

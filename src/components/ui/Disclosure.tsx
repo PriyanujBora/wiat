@@ -2,7 +2,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { hitTarget, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { AppText } from './AppText';
-import { Icon, type IconName } from './Icon';
+import { Chevron } from './Chevron';
 import { Touchable } from './Touchable';
 
 export type DisclosureProps = {
@@ -18,7 +18,7 @@ export type DisclosureProps = {
 
 /**
  * The one disclosure pattern for the nutrients behind the key three. At most one per screen. The component only renders the toggle; screens
- * render the hidden content themselves, conditionally on `expanded`.
+ * reveal the hidden content with a Collapsible, driven by the same `expanded` flag.
  */
 export function Disclosure({
   expanded,
@@ -30,9 +30,6 @@ export function Disclosure({
 }: DisclosureProps) {
   const { colors } = useTheme();
   const text = expanded ? expandedLabel : label;
-  const chevron: IconName = expanded
-    ? { ios: 'chevron.up', android: 'expand_less' }
-    : { ios: 'chevron.down', android: 'expand_more' };
 
   return (
     <Touchable
@@ -49,7 +46,7 @@ export function Disclosure({
         <AppText variant="footnote" weight="semibold" tone="secondary">
           {text}
         </AppText>
-        <Icon ios={chevron.ios} android={chevron.android} size={13} color={colors.inkSecondary} />
+        <Chevron expanded={expanded} color={colors.inkSecondary} />
       </View>
     </Touchable>
   );

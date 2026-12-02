@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { router, usePreventRemove } from 'expo-router';
@@ -15,8 +15,6 @@ import { useLedger } from '@/store/ledger';
 import { hitTarget, radius, space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
-/** Speech-bubble corner for a typed meal. Not a shared token: it belongs to this bubble only. */
-const BUBBLE_RADIUS = 18;
 const PHOTO_HEIGHT = 200;
 /** Web only: no browser focus outline on the raw TextInput. */
 const NO_OUTLINE: TextStyle = Platform.OS === 'web' ? { outlineWidth: 0, outlineColor: 'transparent' } : {};
@@ -35,14 +33,29 @@ export default function ReviewScreen() {
   const [extraText, setExtraText] = useState('');
   const [showMore, setShowMore] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Set once the sheet starts closing with cards on screen: their exit fades are switched off
+  // so they don't run while the screen unmounts (a web crash in Reanimated).
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+
+  // Runs `leave` on the next tick, after the cards have re-rendered without their exit
+  // animation. The ref blocks a second run from a double tap.
+  const leaveWithoutCardExit = (leave: () => void) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    setTimeout(leave, 0);
+  };
 
   // An analyzed meal is work the user (and a paid request) put in: closing the sheet by
   // Cancel, swipe-down or Android back asks first. Adding it to the day does not.
   const hasMeal = draft.status === 'ready' && draft.items.length > 0;
   const disablePrevention = usePreventRemove(hasMeal && !leaving, ({ repeat }) => {
     confirmDiscard(() => {
-      setLeaving(true);
-      repeat();
+      leaveWithoutCardExit(() => {
+        setLeaving(true);
+        repeat();
+      });
     });
   });
 
@@ -70,11 +83,13 @@ export default function ReviewScreen() {
   const dayLabel = dayTitle(selectedDate);
 
   const addToLedger = () => {
-    useLedger.getState().addEntry(useDraft.getState().toEntry(selectedDate));
-    success();
-    setLeaving(true);
-    disablePrevention();
-    router.back();
+    leaveWithoutCardExit(() => {
+      useLedger.getState().addEntry(useDraft.getState().toEntry(selectedDate));
+      success();
+      setLeaving(true);
+      disablePrevention();
+      router.back();
+    });
   };
 
   const submitExtra = () => {
@@ -126,9 +141,7 @@ export default function ReviewScreen() {
   if (draft.status === 'analyzing') {
     body = (
       <>
-        <AppText variant="subhead" tone="secondary">
-          {isPhoto ? 'Reading your plate…' : 'Working out the macros…'}
-        </AppText>
+        <AppText variant="serifTitle2">{isPhoto ? 'Reading your plate…' : 'Working out the macros…'}</AppText>
         <AnalyzingState />
       </>
     );
@@ -148,7 +161,7 @@ export default function ReviewScreen() {
             returnKeyType="done"
             {...(Platform.OS === 'web' ? { numberOfLines: 1 } : null)}
             accessibilityLabel="Meal name"
-            style={[type.title2, styles.titleInput, { color: colors.ink }, NO_OUTLINE]}
+            style={[type.serifTitle2, styles.titleInput, { color: colors.ink }, NO_OUTLINE]}
           />
           {draft.caveat ? (
             <AppText variant="footnote" tone="secondary">
@@ -167,7 +180,7 @@ export default function ReviewScreen() {
             />
           ) : null}
           {items.map((item, index) => (
-            <FoodItemCard key={item.id} item={item} index={index} showMore={showMore} />
+            <FoodItemCard key={item.id} item={item} index={index} showMore={showMore} animateExit={!closing} />
           ))}
           {draft.addingItem ? <ItemSkeleton /> : null}
         </View>
@@ -220,7 +233,7 @@ export default function ReviewScreen() {
     }
     body = (
       <View style={styles.errorBlock}>
-        <AppText variant="headline" style={styles.errorText}>
+        <AppText variant="serifTitle2" style={styles.errorText}>
           {error?.message ?? 'Something went wrong. Try again.'}
         </AppText>
         <Button variant="secondary" block title={action.title} onPress={action.onPress} />
@@ -317,7 +330,7 @@ const styles = StyleSheet.create({
   bubble: {
     alignSelf: 'flex-end',
     maxWidth: '85%',
-    borderRadius: BUBBLE_RADIUS,
+    borderRadius: radius.card,
     borderCurve: 'continuous',
     paddingVertical: space.md,
     paddingHorizontal: space.lg,

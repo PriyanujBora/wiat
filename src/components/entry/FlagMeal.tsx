@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { AppText, Button, Card, TextField, Touchable } from '@/components/ui';
+import { AppText, Button, Card, Chip, TextField } from '@/components/ui';
 import { FEEDBACK_OPTIONS, sendFeedback } from '@/lib/beta';
 import { MAX_FEEDBACK_NOTE, type FeedbackReason } from '@/lib/contract';
 import { success } from '@/lib/haptics';
 import { AnalysisError, type Entry } from '@/lib/types';
 import { useLedger } from '@/store/ledger';
-import { motion, radius, space } from '@/theme/tokens';
-import { useTheme } from '@/theme/useTheme';
+import { motion, space } from '@/theme/tokens';
 
 /**
  * "Estimate off? Flag meal" on a logged meal. One tap opens a reason, an optional note
@@ -16,7 +15,6 @@ import { useTheme } from '@/theme/useTheme';
  * real plates. A meal is flagged once.
  */
 export function FlagMeal({ entry }: { entry: Entry }) {
-  const { colors } = useTheme();
   const updateEntry = useLedger((s) => s.updateEntry);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<FeedbackReason | null>(null);
@@ -62,26 +60,16 @@ export function FlagMeal({ entry }: { entry: Entry }) {
   return (
     <Animated.View entering={FadeIn.duration(motion.base)}>
       <Card style={styles.card}>
-        <AppText variant="headline">What&apos;s off?</AppText>
+        <AppText variant="serifHeadline">What&apos;s off?</AppText>
         <View style={styles.chips} role="radiogroup" aria-label="What's off">
-          {FEEDBACK_OPTIONS.map((option) => {
-            const selected = option.reason === reason;
-            return (
-              <Touchable
-                key={option.reason}
-                feedback="scale"
-                haptic="select"
-                role="radio"
-                aria-checked={selected}
-                onPress={() => setReason(option.reason)}
-                style={[styles.chip, { backgroundColor: selected ? colors.primary : colors.raised }]}
-              >
-                <AppText variant="subhead" weight="semibold" color={selected ? colors.onPrimary : colors.ink}>
-                  {option.label}
-                </AppText>
-              </Touchable>
-            );
-          })}
+          {FEEDBACK_OPTIONS.map((option) => (
+            <Chip
+              key={option.reason}
+              label={option.label}
+              selected={option.reason === reason}
+              onPress={() => setReason(option.reason)}
+            />
+          ))}
         </View>
         <TextField
           value={note}
@@ -101,7 +89,6 @@ export function FlagMeal({ entry }: { entry: Entry }) {
         ) : null}
         <View style={styles.actions}>
           <Button
-            size="medium"
             block
             title="Send"
             disabled={!reason}
@@ -126,15 +113,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
-  },
-  chip: {
-    minHeight: 36,
-    paddingVertical: space.xs,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   actions: {
     gap: space.xs,
