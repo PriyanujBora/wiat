@@ -15,8 +15,7 @@
     {
       "binding": "DB",
       "database_name": "wiat",
-      // Replace with the id that `npx wrangler d1 create wiat` prints. Local dev works with this placeholder.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "b7d5dd91-fd02-4321-884b-d97270f1d972",
       "migrations_dir": "worker/migrations"
     }
   ],
